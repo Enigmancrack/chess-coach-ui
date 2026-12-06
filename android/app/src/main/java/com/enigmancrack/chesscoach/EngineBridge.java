@@ -50,6 +50,10 @@ public final class EngineBridge {
         }
         ProcessBuilder builder = new ProcessBuilder(path);
         builder.redirectErrorStream(true);
+        File parent = new File(path).getParentFile();
+        if (parent != null) {
+            builder.environment().put("LD_LIBRARY_PATH", parent.getAbsolutePath());
+        }
         process = builder.start();
         writer = new BufferedWriter(new OutputStreamWriter(process.getOutputStream()));
         reader = new BufferedReader(new InputStreamReader(process.getInputStream()));

@@ -32,6 +32,7 @@ from . import __version__
 from . import game as game_mod
 from . import i18n
 from . import importer
+from .android_engine import AndroidEngine
 from .engine import DEFAULT_STOCKFISH, StockfishEngine
 from .storage import WebGameStore
 
@@ -41,7 +42,12 @@ STOCKFISH: str = os.environ.get("COACH_STOCKFISH") or DEFAULT_STOCKFISH
 MAX_BODY = 64 * 1024
 MAX_GAMES = 40
 
-ENGINE = StockfishEngine(STOCKFISH)
+ANDROID = os.environ.get("COACH_ANDROID_ENGINE") == "1"
+
+if ANDROID:
+    ENGINE: Any = AndroidEngine()
+else:
+    ENGINE = StockfishEngine(STOCKFISH)
 GAMES: dict[str, Any] = {}
 GAMES_LOCK = threading.Lock()
 RESTORE_LOCK = threading.Lock()
@@ -561,7 +567,10 @@ def main(argv: list[str] | None = None) -> int:
 
     STOCKFISH = engine_path(args.stockfish)
     SETTINGS["lang"] = i18n.resolve(args.lang)
-    ENGINE = StockfishEngine(STOCKFISH)
+    if ANDROID:
+        ENGINE = AndroidEngine()
+    else:
+        ENGINE = StockfishEngine(STOCKFISH)
     if not engine_present(STOCKFISH):
         print(i18n.t("errors.stockfish_missing", current_lang(), path=STOCKFISH)
               + "\n" + i18n.t("errors.env_hint", current_lang()))

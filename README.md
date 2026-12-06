@@ -74,6 +74,20 @@ need HTTPS or `localhost`; over plain LAN HTTP the board still works, it just
 cannot be installed as an app. Use the same server from a native wrapper
 (Capacitor/WebView) by pointing it at the LAN URL and passing the token.
 
+### Android APK (self-contained, arm64)
+
+The `android/` directory builds an installable APK that contains Python 3.12,
+`python-chess`, this package and the Stockfish 19 arm64 binary. The app runs the
+same server on `127.0.0.1:8770` and shows it in a WebView — no PC, no Termux and
+no network at runtime.
+
+- Download: GitHub **Releases** (`chess-coach-1.0.0-arm64.apk`), built by the
+  `Android APK` workflow on every `v*` tag.
+- Build locally: JDK 17/21, Android SDK 35 and Gradle 8.9, then
+  `./android/build-apk.sh` → `dist/chess-coach-1.0.0-arm64.apk`.
+- Requirements: Android 7.0+ (minSdk 24), `arm64-v8a`. Details and limitations
+  are in [`android/README.md`](android/README.md).
+
 ## Checks
 
 ```bash

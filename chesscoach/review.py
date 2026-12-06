@@ -18,9 +18,9 @@ from typing import Any, Callable, Iterable, List, Sequence
 import chess
 import chess.pgn
 
-import i18n
-import rules
-from engine import EngineLike, Line
+from . import i18n
+from . import rules
+from .engine import EngineLike, Line
 
 MATE_CP = rules.MATE_CP
 CATEGORIES = ("brilliant", "great", "best", "good", "book",

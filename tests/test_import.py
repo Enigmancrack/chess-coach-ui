@@ -8,9 +8,9 @@ from pathlib import Path
 import chess
 import pytest
 
-import game
-import importer
-import review
+import chesscoach.game as game
+import chesscoach.importer as importer
+import chesscoach.review as review
 
 
 def _journal(path: Path, events: list[dict | str], *,
@@ -323,7 +323,7 @@ def test_opponent_insight_is_read_only_and_reduced(dirs, tmp_path):
 
 def test_cli_import_and_games(dirs, capsys):
     journals, _ = dirs
-    import coach
+    import chesscoach.coach as coach
 
     path = _journal(journals / "cli.jsonl", [
         _start(), _opp(0, "e2e4", "e4", 10), _our(1, "g1f3", "Nf3", 10),

@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import chess
 import pytest
 
-from engine import Line
+from chesscoach.engine import Line
 
 
 class FakeEngine:

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import chess
 
-import review
+import chesscoach.review as review
 
 
 def test_classification_bands_and_special_cases():

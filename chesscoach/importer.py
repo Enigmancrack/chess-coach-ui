@@ -28,8 +28,8 @@ from typing import Any, Iterable, Sequence
 
 import chess
 
-import review
-import rules
+from . import review, rules
+from .storage import atomic_write_json
 
 JOURNAL_DIR_ENV = "COACH_JOURNAL_DIR"
 GAMES_DIR_ENV = "COACH_DATA_DIR"
@@ -591,8 +591,7 @@ def save(record: dict[str, Any]) -> Path:
     directory = imports_dir()
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{record['id']}.json"
-    path.write_text(json.dumps(record, ensure_ascii=False, indent=1),
-                    encoding="utf-8")
+    atomic_write_json(path, record)
     return path
 
 

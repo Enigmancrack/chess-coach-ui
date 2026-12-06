@@ -37,7 +37,7 @@ running until you press Ctrl+C. Open <http://127.0.0.1:8770> in your browser.
 To start the server by hand, with an English coach, use:
 
 ```bash
-python3 server.py --port 8770 --lang en
+python3 -m chesscoach.server --port 8770 --lang en
 ```
 
 ## 2. Your first game
@@ -144,17 +144,17 @@ The same thing from the terminal:
 
 ```bash
 COACH_JOURNAL_DIR=~/.chess_bot_journals COACH_DATA_DIR=~/.chess_coach_games \
-  python3 coach.py import ~/.chess_bot_journals/demo.done.jsonl
-python3 coach.py games
+  python3 -m chesscoach.coach import ~/.chess_bot_journals/demo.done.jsonl
+python3 -m chesscoach.coach games
 ```
 
 ## 8. Playing and reviewing in the terminal
 
 ```bash
-python3 coach.py play --level 4 --player demo          # Czech by default
-python3 coach.py play --level 4 --player demo --lang en
-COACH_LANG=en python3 coach.py review                  # persistent default
-python3 coach.py review --lang cs
+python3 -m chesscoach.coach play --level 4 --player demo          # Czech by default
+python3 -m chesscoach.coach play --level 4 --player demo --lang en
+COACH_LANG=en python3 -m chesscoach.coach review                  # persistent default
+python3 -m chesscoach.coach review --lang cs
 ```
 
 `play` prints the board, accepts SAN (`Nf3`) or UCI (`g1f3`) and ends on

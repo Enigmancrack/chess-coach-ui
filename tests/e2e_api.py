@@ -54,7 +54,7 @@ def wait_bot(base: str, gid: str, plies: int, timeout: float = 15.0) -> dict:
 def main() -> int:
     port = free_port()
     process = subprocess.Popen(
-        [sys.executable, "server.py", "--port", str(port)],
+        [sys.executable, "-m", "chesscoach.server", "--port", str(port)],
         cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
     )
     base = f"http://127.0.0.1:{port}"

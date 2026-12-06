@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-import review
-import server
+import chesscoach.review as review
+import chesscoach.server as server
 
 
 def call(base: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, Any]:

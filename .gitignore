@@ -6,3 +6,6 @@ venv/
 node_modules/
 *.log
 .DS_Store
+build/
+dist/
+*.egg-info/

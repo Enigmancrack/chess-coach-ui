@@ -2,10 +2,12 @@
 
 [English](README.md) · [Čeština](README.cs.md) · [Deutsch](README.de.md) · **Español**
 
+> La documentación canónica de 1.0.0 es [README.md](README.md); esta traducción describe la instalación y el uso.
+
 Tablero de ajedrez local, entrenador y revisión posterior al estilo de
 chess.com, con Stockfish detrás. Todo se ejecuta en `127.0.0.1`: sin cuenta, sin
 nube y sin peticiones de red en tiempo de ejecución. Los tableros, las piezas y
-los sonidos están incluidos en `static/vendor/` (arte de chess.com, solo para uso
+los sonidos están incluidos en `chesscoach/static/vendor/` (arte de chess.com, solo para uso
 local personal). El mismo código importa partidas grabadas por el bot de Python
 y las revisa con las evaluaciones que ya guardó el bot, sin volver a pasarlas por
 un motor.
@@ -22,7 +24,7 @@ un motor.
 | Entrenador en vivo | insignia inmediata (brilliant / great / best / good / book / inaccuracy / mistake / blunder / miss) y una frase sobre qué era mejor y por cuántos centipeones |
 | Revisión | precisión, recuento por categorías, pérdida media, peores momentos con la mejor alternativa, gráfico de evaluación en canvas, flechas de mejor/jugada, navegación por teclado, exportación PGN |
 | Importación de partidas del bot | lee `~/.chess_bot_journals/*.jsonl` y `~/.chess_coach_games/*.json`; reutiliza las evaluaciones guardadas en lugar de relanzar Stockfish; los diarios que empiezan a mitad de partida se anclan al FEN registrado |
-| Entrenador de terminal | `coach.py play|review|import|games` para jugar, revisar una partida guardada, importar un diario o listar |
+| Entrenador de terminal | `chess-coach-cli play|review|import|games` para jugar, revisar una partida guardada, importar un diario o listar |
 
 ## Inicio rápido
 
@@ -35,7 +37,7 @@ python3 -m venv .venv
 
 # Arrancar el servidor (bloquea; Ctrl+C lo detiene). `./run.sh` hace lo mismo
 # con el python3 del sistema.
-.venv/bin/python server.py --port 8770
+.venv/bin/python -m chesscoach.server --port 8770
 curl -s http://127.0.0.1:8770/api/health
 # {"ok": true, "stockfish": "...", "engine_present": true}
 ```
@@ -43,30 +45,30 @@ curl -s http://127.0.0.1:8770/api/health
 Abre `http://127.0.0.1:8770`. Otro host, puerto o Stockfish:
 
 ```bash
-.venv/bin/python server.py --host 127.0.0.1 --port 9000
-COACH_STOCKFISH=/ruta/a/stockfish .venv/bin/python server.py
+.venv/bin/python -m chesscoach.server --host 127.0.0.1 --port 9000
+COACH_STOCKFISH=/ruta/a/stockfish .venv/bin/python -m chesscoach.server
 ```
 
 Comprobaciones:
 
 ```bash
 .venv/bin/python -m pytest -q
-node --check static/app.js
-node --check static/motion.js
+node --check chesscoach/static/app.js
+node --check chesscoach/static/motion.js
 .venv/bin/python tests/e2e_api.py     # recorrido completo de la API, necesita Stockfish (~15 s)
 ```
 
 Entrenador de terminal:
 
 ```bash
-.venv/bin/python coach.py games
-.venv/bin/python coach.py review
-.venv/bin/python coach.py import ~/.chess_bot_journals/<partida>.done.jsonl
-.venv/bin/python coach.py play --level 8 --player viktor
+.venv/bin/chess-coach-cli games
+.venv/bin/chess-coach-cli review
+.venv/bin/chess-coach-cli import ~/.chess_bot_journals/<partida>.done.jsonl
+.venv/bin/chess-coach-cli play --level 8 --player viktor
 ```
 
 El servidor se niega a arrancar si la ruta de Stockfish no existe. Los archivos
-estáticos se sirven desde `static/`, la API vive bajo `/api/*` y no hay
+estáticos se sirven desde `chesscoach/static/`, la API vive bajo `/api/*` y no hay
 autenticación porque todo es loopback.
 
 ## Configuración
@@ -86,17 +88,17 @@ autenticación porque todo es loopback.
 
 | Archivo | Rol |
 |---|---|
-| `server.py` | servidor HTTP de stdlib, API JSON, archivos estáticos, ciclo de vida de partidas, lista blanca de importación |
-| `game.py` | una partida: tablero, reloj, bot, takeback, worker de revisión, vista de partida importada |
+| `chesscoach/server.py` | servidor HTTP de stdlib, API JSON, archivos estáticos, ciclo de vida de partidas, lista blanca de importación |
+| `chesscoach/game.py` | una partida: tablero, reloj, bot, takeback, worker de revisión, vista de partida importada |
 | `rules.py` | legalidad, normalización UCI, indicadores de jugada, material, detección de sacrificio |
 | `clock.py` | reloj del servidor con tiempo inyectable para tests |
 | `engine.py` | adaptador de Stockfish (`analyse`, `play`, niveles 4–16) |
 | `review.py` | clasificación, precisión, análisis de toda la partida, PGN, perfil del jugador |
 | `importer.py` | análisis de diarios y partidas guardadas, anclaje a mitad de partida, reutilización de evaluaciones guardadas |
-| `coach.py` | cliente de terminal |
+| `chesscoach/coach.py` | cliente de terminal |
 | `i18n.py` | textos de interfaz en checo e inglés |
-| `data/store.py` | almacén JSON de partidas (costura para un SQLite futuro) |
-| `static/` | `index.html`, `style.css`, `app.js`, `motion.js`, recursos incluidos |
+| `chesscoach/storage.py` | almacén JSON de partidas (costura para un SQLite futuro) |
+| `chesscoach/static/` | `index.html`, `style.css`, `app.js`, `motion.js`, recursos incluidos |
 
 API: `GET /api/health|themes|settings|state|review|pgn|games`,
 `POST /api/new|move|takeback|resign|review|import|settings`. Los errores son JSON
@@ -108,7 +110,7 @@ cuando mueve el humano), relojes, resultado, evaluación y la nota del entrenado
 | Comprobación | Resultado |
 |---|---|
 | `python3 -m pytest -q` | **96 pasan** |
-| `node --check static/app.js`, `static/motion.js` | ambos limpios |
+| `node --check chesscoach/static/app.js`, `chesscoach/static/motion.js` | ambos limpios |
 | `python3 tests/e2e_api.py` | pasa de extremo a extremo contra Stockfish real |
 
 La ejecución E2E comprueba health, temas (9 tableros, 8 juegos de piezas, sonidos

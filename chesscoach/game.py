@@ -5,38 +5,54 @@ held for the player's own move (so the clock stops at the exact moment of the
 move), and in the background for the bot and the review.  The HTTP layer only
 reads `state()`.
 """
+
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
 import threading
 import time
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import chess
 
-from . import i18n
-from . import review
-from . import rules
-from .clock import BLACK, WHITE, Clock
-from .engine import EngineLike, Line
+from . import i18n, review, rules
+from . import lessons as lesson_data
+from .clock import Clock
+from .engine import EngineLike, Line, play_move
 
 MODES = ("training", "sharp", "analysis")
 MATE_CP = rules.MATE_CP
 
 
 class Game:
-    def __init__(self, gid: str, engine: EngineLike, *, level: int = 8,
-                 player: str = "me", color: str = "white", base: int = 600,
-                 inc: int = 0, mode: str = "training", fen: str | None = None,
-                 lang: str | None = None,
-                 now: Callable[[], float] = time.monotonic,
-                 play_depth: int | None = None,
-                 review_depth: int | None = None,
-                 on_change: Callable[[Game], None] | None = None) -> None:
+    def __init__(
+        self,
+        gid: str,
+        engine: EngineLike,
+        *,
+        level: int = 8,
+        player: str = "me",
+        color: str = "white",
+        base: int = 600,
+        inc: int = 0,
+        mode: str = "training",
+        fen: str | None = None,
+        lang: str | None = None,
+        elo: int | None = None,
+        now: Callable[[], float] = time.monotonic,
+        play_depth: int | None = None,
+        review_depth: int | None = None,
+        on_change: Callable[[Game], None] | None = None,
+    ) -> None:
         self.gid = gid
         self.lang = i18n.resolve(lang)
         self.engine = engine
+        self.elo = elo
+        # adaptive rating may settle at most once per finished game
+        self.elo_settled = False
         self.player = (player or "me").strip()[:40] or "me"
         self.player_color = chess.BLACK if str(color).lower().startswith("b") else chess.WHITE
         self.my_color = "black" if self.player_color == chess.BLACK else "white"
@@ -80,8 +96,7 @@ class Game:
         try:
             self._on_change(self)
         except Exception as exc:  # never let a failed save kill a game
-            print(f"chess-coach: saving {self.gid} failed: {exc}",
-                  file=sys.stderr, flush=True)
+            print(f"chess-coach: saving {self.gid} failed: {exc}", file=sys.stderr, flush=True)
 
     def to_record(self) -> dict[str, Any]:
         """Serializable snapshot; replaying ``moves`` rebuilds the board."""
@@ -95,6 +110,7 @@ class Game:
                 "bot_color": self.bot_color,
                 "mode": self.mode,
                 "level": self.level,
+                "elo": self.elo,
                 "base": self.base,
                 "inc": self.inc,
                 "start_fen": self.start_fen,
@@ -121,10 +137,15 @@ class Game:
             }
 
     @classmethod
-    def from_record(cls, record: dict[str, Any], engine: EngineLike, *,
-                    lang: str | None = None,
-                    now: Callable[[], float] = time.monotonic,
-                    on_change: Callable[[Game], None] | None = None) -> Game:
+    def from_record(
+        cls,
+        record: dict[str, Any],
+        engine: EngineLike,
+        *,
+        lang: str | None = None,
+        now: Callable[[], float] = time.monotonic,
+        on_change: Callable[[Game], None] | None = None,
+    ) -> Game:
         """Rebuild a live game from ``to_record`` output and resume play."""
         gid = str(record.get("id") or "")
         if not gid:
@@ -140,6 +161,7 @@ class Game:
             mode=str(record.get("mode") or "training"),
             fen=record.get("start_fen") if isinstance(record.get("start_fen"), str) else None,
             lang=lang or record.get("lang"),
+            elo=record.get("elo") if isinstance(record.get("elo"), int) else None,
             now=now,
             play_depth=record.get("play_depth"),
             review_depth=record.get("review_depth"),
@@ -162,26 +184,26 @@ class Game:
         clocks = record.get("clocks")
         if isinstance(clocks, dict):
             for side in ("white", "black"):
-                try:
+                with contextlib.suppress(KeyError, TypeError, ValueError):
                     game.clock.remaining[side] = max(0.0, float(clocks[side]))
-                except (KeyError, TypeError, ValueError):
-                    pass
         flagged = record.get("flagged")
         game.clock.flagged = flagged if flagged in ("white", "black") else None
         game.clock.running = None
         game.clock.since = now()
         resigned = record.get("resigned_by")
         game.resigned_by = resigned if resigned in ("white", "black") else None
-        game.engine_error = record.get("engine_error") if isinstance(
-            record.get("engine_error"), str) else None
+        game.engine_error = (
+            record.get("engine_error") if isinstance(record.get("engine_error"), str) else None
+        )
 
         records = record.get("records")
         if isinstance(records, dict):
             for key, value in records.items():
                 if str(key).isdigit() and isinstance(value, dict):
                     game.records[int(key)] = value
-        game.last_note = record.get("last_note") if isinstance(
-            record.get("last_note"), dict) else None
+        game.last_note = (
+            record.get("last_note") if isinstance(record.get("last_note"), dict) else None
+        )
         try:
             game.eval_cp = int(record.get("eval_cp") or 0)
         except (TypeError, ValueError):
@@ -191,8 +213,9 @@ class Game:
         if isinstance(review, dict):
             report = review.get("report")
             game.report = report if isinstance(report, dict) else None
-            game.review_error = (review.get("error")
-                                 if isinstance(review.get("error"), str) else None)
+            game.review_error = (
+                review.get("error") if isinstance(review.get("error"), str) else None
+            )
             game.review_status = "ready" if game.report is not None else "idle"
             game.review_progress = len(game.moves) if game.report else 0
             game.review_total = max(1, len(game.moves))
@@ -225,8 +248,7 @@ class Game:
                 "review_status": self.review_status,
                 "accuracy": report.get("accuracy"),
                 "eval_source": "engine",
-                "date": time.strftime("%Y-%m-%d %H:%M",
-                                      time.localtime(self.created)),
+                "date": time.strftime("%Y-%m-%d %H:%M", time.localtime(self.created)),
                 "time_control": f"{self.base}+{self.inc}",
             }
 
@@ -261,16 +283,14 @@ class Game:
             return []
 
     def _legal_locked(self) -> dict[str, list[str]]:
-        if (self._is_over_locked() or self.thinking
-                or not self._is_player_turn_locked()):
+        if self._is_over_locked() or self.thinking or not self._is_player_turn_locked():
             return {}
         return rules.legal_destinations(self.board, self.player_color)
 
     def _refresh_eval(self) -> None:
         fen = self.board.fen()
         turn = self.board.turn
-        lines = self._analyse(self.board.copy(),
-                              max(4, min(10, self.play_depth)), 1)
+        lines = self._analyse(self.board.copy(), max(4, min(10, self.play_depth)), 1)
         with self.lock:
             if self.board.fen() != fen:
                 return
@@ -294,13 +314,14 @@ class Game:
         if self.thinking or self._is_over_locked():
             return
         self.thinking = True
-        self._bot_thread = threading.Thread(target=self._bot_turn, daemon=True,
-                                            name=f"bot-{self.gid}")
+        self._bot_thread = threading.Thread(
+            target=self._bot_turn, daemon=True, name=f"bot-{self.gid}"
+        )
         self._bot_thread.start()
 
     def _bot_turn(self) -> None:
         try:
-            move = self.engine.play(self.board.copy(), self.level)
+            move = play_move(self.engine, self.board.copy(), self.level, self.elo)
         except Exception as exc:
             self.engine_error = str(exc)
             move = None
@@ -326,13 +347,15 @@ class Game:
             san = self.board.san(move)
             self.clock.add_increment(self.bot_color)
             self.board.push(move)
-            self.moves.append({
-                "ply": len(self.board.move_stack),
-                "san": san,
-                "uci": move.uci(),
-                "color": self.bot_color,
-                "flags": flags,
-            })
+            self.moves.append(
+                {
+                    "ply": len(self.board.move_stack),
+                    "san": san,
+                    "uci": move.uci(),
+                    "color": self.bot_color,
+                    "flags": flags,
+                }
+            )
             self.thinking = False
             if self._is_over_locked():
                 self.clock.stop()
@@ -356,19 +379,22 @@ class Game:
             if self.thinking:
                 return {"error": i18n.t("errors.engine_thinking", self.lang)}
             if not self._is_player_turn_locked():
-                return {"error": i18n.t("errors.not_your_turn", self.lang),
-                        "turn": self._side(self.board.turn)}
+                return {
+                    "error": i18n.t("errors.not_your_turn", self.lang),
+                    "turn": self._side(self.board.turn),
+                }
             move = rules.normalise_uci(self.board, uci)
             if move is None:
-                return {"error": i18n.t("errors.illegal_move", self.lang),
-                        "legal": self._legal_locked()}
+                return {
+                    "error": i18n.t("errors.illegal_move", self.lang),
+                    "legal": self._legal_locked(),
+                }
 
             # Stop the player's clock at the moment the move was received.
             self.clock.settle()
             if self.clock.flagged is not None:
                 self.clock.stop()
-                return {"error": i18n.t("errors.out_of_time", self.lang),
-                        "state": self.state()}
+                return {"error": i18n.t("errors.out_of_time", self.lang), "state": self.state()}
 
             before_board = self.board.copy()
             before_lines = self._analyse(self.board, self.play_depth, 2)
@@ -377,20 +403,23 @@ class Game:
             self.clock.add_increment(self.my_color)
             self.board.push(move)
             after_lines = self._analyse(self.board, self.play_depth, 1)
-            rec = review.evaluate_move(before_board, move, before_lines,
-                                       after_lines, len(self.board.move_stack),
-                                       self.lang)
-            self.moves.append({
-                "ply": len(self.board.move_stack),
-                "san": san,
-                "uci": move.uci(),
-                "color": self.my_color,
-                "flags": flags,
-            })
+            rec = review.evaluate_move(
+                before_board, move, before_lines, after_lines, len(self.board.move_stack), self.lang
+            )
+            self.moves.append(
+                {
+                    "ply": len(self.board.move_stack),
+                    "san": san,
+                    "uci": move.uci(),
+                    "color": self.my_color,
+                    "flags": flags,
+                }
+            )
             self.records[len(self.board.move_stack)] = rec
             self.last_note = rec
-            cp = after_lines[0].cp if after_lines else (
-                -MATE_CP if self.board.is_checkmate() else 0)
+            cp = (
+                after_lines[0].cp if after_lines else (-MATE_CP if self.board.is_checkmate() else 0)
+            )
             self.eval_cp = rules.white_cp(cp, self.board.turn)
             if self._is_over_locked():
                 self.clock.stop()
@@ -473,6 +502,7 @@ class Game:
                 "mode": self.mode,
                 "lang": self.lang,
                 "level": self.level,
+                "elo": self.elo,
                 "base": self.base,
                 "inc": self.inc,
                 "time_control": f"{self.base}+{self.inc}",
@@ -481,8 +511,7 @@ class Game:
                 "turn": self._side(self.board.turn),
                 "moves": moves,
                 "last_uci": last_uci,
-                "last_move": ({"from": last_uci[:2], "to": last_uci[2:4]}
-                              if last_uci else None),
+                "last_move": ({"from": last_uci[:2], "to": last_uci[2:4]} if last_uci else None),
                 "legal": self._legal_locked(),
                 "can_move": bool(self._legal_locked()),
                 "thinking": self.thinking,
@@ -494,8 +523,7 @@ class Game:
                 "check": check,
                 "check_square": check_square,
                 "eval_cp": int(self.eval_cp),
-                "note": (dict(self.last_note)
-                         if reveal and self.last_note is not None else None),
+                "note": (dict(self.last_note) if reveal and self.last_note is not None else None),
                 "engine_error": self.engine_error,
                 "review_status": self.review_status,
                 "review_progress": self.review_progress,
@@ -524,18 +552,25 @@ class Game:
                 self.review_error = None
                 start = True
         if start:
-            threading.Thread(target=self._review_worker,
-                             args=(fen, ucis, color, depth),
-                             daemon=True, name=f"review-{self.gid}").start()
+            threading.Thread(
+                target=self._review_worker,
+                args=(fen, ucis, color, depth),
+                daemon=True,
+                name=f"review-{self.gid}",
+            ).start()
         return self.review_payload()
 
-    def _review_worker(self, fen: str, ucis: list[str],
-                       color: chess.Color, depth: int) -> None:
+    def _review_worker(self, fen: str, ucis: list[str], color: chess.Color, depth: int) -> None:
         try:
-            report = review.analyse_game(chess.Board(fen), ucis, color,
-                                         self.engine, depth=depth,
-                                         progress=self._review_progress,
-                                         lang=self.lang)
+            report = review.analyse_game(
+                chess.Board(fen),
+                ucis,
+                color,
+                self.engine,
+                depth=depth,
+                progress=self._review_progress,
+                lang=self.lang,
+            )
             with self.lock:
                 report["player"] = self.player
                 report["level"] = self.level
@@ -591,9 +626,9 @@ class ImportedGame:
     when the journal carried no evaluations at all.
     """
 
-    def __init__(self, record: dict[str, Any],
-                 engine: EngineLike | None = None,
-                 lang: str | None = None) -> None:
+    def __init__(
+        self, record: dict[str, Any], engine: EngineLike | None = None, lang: str | None = None
+    ) -> None:
         self.record = record
         self.lang = i18n.resolve(lang)
         self.gid = str(record.get("id") or "")
@@ -607,10 +642,10 @@ class ImportedGame:
         self.result = str(record.get("result") or "*")
         self.time_control = str(record.get("time_control") or "-")
         self.eval_source = str(record.get("eval_source") or "none")
-        self.insight = record.get("insight") if isinstance(
-            record.get("insight"), dict) else {}
+        self.insight = record.get("insight") if isinstance(record.get("insight"), dict) else {}
         self.moves: list[dict[str, Any]] = [
-            dict(entry) for entry in (record.get("moves") or [])
+            dict(entry)
+            for entry in (record.get("moves") or [])
             if isinstance(entry, dict) and entry.get("uci")
         ]
         self.ucis: list[str] = [entry["uci"] for entry in self.moves]
@@ -618,7 +653,8 @@ class ImportedGame:
         self.engine = engine
         self.review_depth = int(os.environ.get("COACH_REVIEW_DEPTH", "12"))
         self.report: dict[str, Any] | None = (
-            record.get("report") if isinstance(record.get("report"), dict) else None)
+            record.get("report") if isinstance(record.get("report"), dict) else None
+        )
         self.review_status = "ready" if self.report is not None else "idle"
         self.review_progress = len(self.ucis) if self.report is not None else 0
         self.review_total = max(1, len(self.ucis))
@@ -722,8 +758,7 @@ class ImportedGame:
             "turn": "white" if board.turn == chess.WHITE else "black",
             "moves": moves,
             "last_uci": last_uci,
-            "last_move": ({"from": last_uci[:2], "to": last_uci[2:4]}
-                          if last_uci else None),
+            "last_move": ({"from": last_uci[:2], "to": last_uci[2:4]} if last_uci else None),
             "legal": {},
             "can_move": False,
             "thinking": False,
@@ -771,8 +806,9 @@ class ImportedGame:
                     self.review_error = None
                     start = True
         if start:
-            threading.Thread(target=self._review_worker, daemon=True,
-                             name=f"review-{self.gid}").start()
+            threading.Thread(
+                target=self._review_worker, daemon=True, name=f"review-{self.gid}"
+            ).start()
         return self.review_payload()
 
     def _review_progress(self, done: int, total: int) -> None:
@@ -785,11 +821,15 @@ class ImportedGame:
             engine = self.engine
             if engine is None:
                 raise RuntimeError(i18n.t("errors.review_engine_missing", self.lang))
-            report = review.analyse_game(chess.Board(self.start_fen), self.ucis,
-                                         self.player_color, engine,
-                                         depth=self.review_depth,
-                                         progress=self._review_progress,
-                                         lang=self.lang)
+            report = review.analyse_game(
+                chess.Board(self.start_fen),
+                self.ucis,
+                self.player_color,
+                engine,
+                depth=self.review_depth,
+                progress=self._review_progress,
+                lang=self.lang,
+            )
             report["player"] = self.player
             report["mode"] = "import"
             report["result"] = self.result
@@ -820,5 +860,211 @@ class ImportedGame:
         white = self.player if self.my_color == "white" else other
         black = self.player if self.my_color == "black" else other
         return review.build_pgn(
-            self.start_fen, self.ucis, result=self.result, white=white,
-            black=black, time_control=self.time_control, mode="import")
+            self.start_fen,
+            self.ucis,
+            result=self.result,
+            white=white,
+            black=black,
+            time_control=self.time_control,
+            mode="import",
+        )
+
+
+class LessonGame(Game):
+    """One lesson task chain from ``lessons.py`` instead of a game against a bot.
+
+    There is no engine opponent and no clock pressure: the learner must play one
+    of the accepted moves, anything else is refused exactly like an illegal move
+    (board untouched) so the position can never drift into an unsolvable state.
+    The final exam chains five tasks; solving one loads the next position.
+    """
+
+    def __init__(
+        self,
+        gid: str,
+        engine: EngineLike,
+        lesson: lesson_data.Lesson,
+        *,
+        lang: str | None = None,
+        now: Callable[[], float] = time.monotonic,
+        on_change: Callable[[Game], None] | None = None,
+    ) -> None:
+        self.lesson = lesson
+        self.tasks: tuple[lesson_data.Task, ...] = lesson_data.tasks(lesson)
+        self.task_index = 0
+        self.lesson_done = False
+        super().__init__(
+            gid,
+            engine,
+            player="lesson",
+            color="white",
+            base=3600,
+            inc=0,
+            mode="training",
+            fen=self.tasks[0].fen,
+            lang=lang,
+            now=now,
+            on_change=on_change,
+        )
+
+    # ── lesson model ───────────────────────────────────────────────────────
+    @property
+    def lesson_id(self) -> str:
+        return self.lesson.id
+
+    def _task(self) -> lesson_data.Task:
+        return self.tasks[min(self.task_index, len(self.tasks) - 1)]
+
+    def lesson_info(self) -> dict[str, Any]:
+        """Everything the UI may know before the move is played (no solutions)."""
+        with self.lock:
+            lesson = self.lesson
+            return {
+                "id": lesson.id,
+                "order": lesson.order,
+                "category": lesson.category,
+                "title": i18n.t(f"lesson.{lesson.order:02d}.title", self.lang),
+                "goal": i18n.t(lesson.goal, self.lang),
+                "hint": i18n.t(lesson.hint, self.lang),
+                "explanation": i18n.t(lesson.explanation, self.lang),
+                "teaches": list(lesson.teaches),
+                "task": self.task_index + 1,
+                "tasks": len(self.tasks),
+                "done": self.lesson_done,
+            }
+
+    def lesson_result(
+        self, *, correct: bool, expected: bool, hint: bool, reply_uci: str | None = None
+    ) -> dict[str, Any]:
+        """The verdict block `POST /api/move` returns for a lesson move."""
+        return {
+            "id": self.lesson.id,
+            "order": self.lesson.order,
+            "correct": correct,
+            "expected": expected,
+            "hint": hint,
+            "explanation": i18n.t(self.lesson.explanation, self.lang),
+            "done": self.lesson_done,
+            "reply_uci": reply_uci,
+            "task": self.task_index + 1,
+            "tasks": len(self.tasks),
+        }
+
+    # ── lifecycle (no bot, no clock) ───────────────────────────────────────
+    def start(self) -> None:
+        with self.lock:
+            self.clock.stop()
+        self._refresh_eval()
+        self._notify()
+
+    def _start_bot_locked(self) -> None:
+        """Lessons have no bot: the reply comes from the lesson data."""
+        return
+
+    def _refresh_eval(self) -> None:
+        with self.lock:
+            self.eval_cp = self._terminal_eval_locked()
+
+    def _terminal_eval_locked(self) -> int:
+        if self.board.is_checkmate():
+            return MATE_CP if self.board.turn == chess.BLACK else -MATE_CP
+        return 0
+
+    # ── play ───────────────────────────────────────────────────────────────
+    def play(self, uci: str) -> dict[str, Any]:
+        with self.lock:
+            if self.lesson_done or self.board.is_game_over(claim_draw=True):
+                return {
+                    "error": i18n.t("errors.game_over", self.lang),
+                    "lesson": self.lesson_result(correct=False, expected=False, hint=True),
+                    "state": self.state(),
+                }
+            if not self._is_player_turn_locked():
+                return {
+                    "error": i18n.t("errors.not_your_turn", self.lang),
+                    "turn": self._side(self.board.turn),
+                }
+            task = self._task()
+            move = rules.normalise_uci(self.board, uci)
+            if move is None or move.uci() not in task.solutions:
+                return {
+                    "error": i18n.t("errors.lesson_wrong", self.lang),
+                    "legal": self._legal_locked(),
+                    "lesson": self.lesson_result(correct=False, expected=False, hint=True),
+                    "state": self.state(),
+                }
+
+            flags = rules.move_flags(self.board, move)
+            san = self.board.san(move)
+            self.board.push(move)
+            self.moves.append(
+                {
+                    "ply": len(self.board.move_stack),
+                    "san": san,
+                    "uci": move.uci(),
+                    "color": self.my_color,
+                    "flags": flags,
+                }
+            )
+            reply_uci = self._apply_reply_locked(task)
+            self.last_note = None
+            if self.task_index + 1 < len(self.tasks):
+                self._next_task_locked()
+                done = False
+            else:
+                self.lesson_done = True
+                done = True
+            self.eval_cp = self._terminal_eval_locked()
+            out = self.state()
+            out["lesson"] = self.lesson_result(
+                correct=True, expected=True, hint=False, reply_uci=reply_uci
+            )
+            out["lesson"]["done"] = done
+        self._notify()
+        return out
+
+    def _apply_reply_locked(self, task: lesson_data.Task) -> str | None:
+        """Play the lesson's forced answer so the learner sees the consequence."""
+        if not task.reply or self.board.is_game_over(claim_draw=True):
+            return None
+        reply = rules.normalise_uci(self.board, task.reply)
+        if reply is None:
+            return None
+        san = self.board.san(reply)
+        flags = rules.move_flags(self.board, reply)
+        self.board.push(reply)
+        self.moves.append(
+            {
+                "ply": len(self.board.move_stack),
+                "san": san,
+                "uci": reply.uci(),
+                "color": self.bot_color,
+                "flags": flags,
+            }
+        )
+        return reply.uci()
+
+    def _next_task_locked(self) -> None:
+        self.task_index += 1
+        task = self.tasks[self.task_index]
+        self.board = chess.Board(task.fen)
+        self.start_fen = self.board.fen()
+        self.moves = []
+        self.records = {}
+        self.last_note = None
+        self.resigned_by = None
+        self.thinking = False
+        self.clock.stop()
+
+    def takeback(self) -> dict[str, Any]:
+        return {"error": i18n.t("errors.lesson_takeback", self.lang), "state": self.state()}
+
+    def resign(self) -> dict[str, Any]:
+        # Abandoning a lesson is just "no change"; the UI restarts it instead.
+        return self.state()
+
+    # ── read model ─────────────────────────────────────────────────────────
+    def state(self) -> dict[str, Any]:
+        out = super().state()
+        out["lesson"] = self.lesson_info()
+        return out

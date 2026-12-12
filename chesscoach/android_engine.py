@@ -3,8 +3,10 @@
 The UI and the game logic keep using the same ``EngineLike`` interface as on
 desktop, so no rule, clock or review code changes on the phone.
 """
+
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 from typing import Any
@@ -16,14 +18,12 @@ from .engine import Line
 
 class AndroidEngine:
     def __init__(self) -> None:
-        from java import jclass  # type: ignore[import-not-found]
+        from java import jclass  # type: ignore[import-not-found, unused-ignore]
 
         binary = os.environ.get("COACH_STOCKFISH", "")
-        self._bridge = jclass(
-            "com.enigmancrack.chesscoach.EngineBridge").get(binary)
+        self._bridge = jclass("com.enigmancrack.chesscoach.EngineBridge").get(binary)
 
-    def analyse(self, board: chess.Board, depth: int = 10,
-                multipv: int = 2) -> list[Line]:
+    def analyse(self, board: chess.Board, depth: int = 10, multipv: int = 2) -> list[Line]:
         raw = str(self._bridge.analyse(board.fen(), int(depth), int(multipv)))
         items: list[dict[str, Any]] = json.loads(raw)
         lines: list[Line] = []
@@ -35,13 +35,15 @@ class AndroidEngine:
                 continue
             if move not in board.legal_moves:
                 continue
-            lines.append(Line(
-                uci=uci,
-                san=board.san(move),
-                cp=int(item.get("cp") or 0),
-                mate=bool(item.get("mate")),
-                pv=[str(step) for step in item.get("pv") or []],
-            ))
+            lines.append(
+                Line(
+                    uci=uci,
+                    san=board.san(move),
+                    cp=int(item.get("cp") or 0),
+                    mate=bool(item.get("mate")),
+                    pv=[str(step) for step in item.get("pv") or []],
+                )
+            )
         return lines
 
     def play(self, board: chess.Board, level: int = 8) -> chess.Move | None:
@@ -55,7 +57,5 @@ class AndroidEngine:
         return move if move in board.legal_moves else None
 
     def close(self) -> None:
-        try:
+        with contextlib.suppress(Exception):
             self._bridge.close()
-        except Exception:
-            pass

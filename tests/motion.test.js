@@ -192,6 +192,131 @@ test('soundForMove follows san priority', () => {
   assert.equal(M.soundFallback('capture'), 'capture');
 });
 
+test('ttsIntent maps verdicts, captures, endings and lessons', () => {
+  assert.equal(M.ttsIntent({ verdict: 'best' }), 'move.best');
+  assert.equal(M.ttsIntent({ verdict: 'brilliant' }), 'move.best');
+  assert.equal(M.ttsIntent({ verdict: 'good' }), 'move.good');
+  assert.equal(M.ttsIntent({ verdict: 'book' }), 'move.good');
+  assert.equal(M.ttsIntent({ verdict: 'inaccuracy' }), 'move.inaccuracy');
+  assert.equal(M.ttsIntent({ verdict: 'mistake' }), 'move.mistake');
+  assert.equal(M.ttsIntent({ verdict: 'miss' }), 'move.mistake');
+  assert.equal(M.ttsIntent({ verdict: 'blunder' }), 'move.blunder');
+  assert.equal(M.ttsIntent({ verdict: 'best', capture: true }), 'capture.good');
+  assert.equal(M.ttsIntent({ verdict: 'good', capture: true }), 'move.good');
+  assert.equal(M.ttsIntent({ castle: true }), 'castle');
+  assert.equal(M.ttsIntent({ promotion: true }), 'promotion');
+  assert.equal(M.ttsIntent({ check: true, verdict: 'good' }), 'check');
+  assert.equal(M.ttsIntent({ over: true, result: '1-0', myColor: 'white' }), 'checkmate.win');
+  assert.equal(M.ttsIntent({ over: true, result: '0-1', myColor: 'white' }), 'checkmate.loss');
+  assert.equal(M.ttsIntent({ over: true, result: '1/2-1/2' }), 'draw');
+  assert.equal(M.ttsIntent({ lessonCorrect: true }), 'lesson.correct');
+  assert.equal(M.ttsIntent({ lessonCorrect: false }), 'lesson.wrong');
+  assert.equal(M.ttsIntent({ start: true }), 'game.start');
+  assert.equal(M.ttsIntent({}), null);
+  for (const intent of Object.values(M.VERDICT_INTENT)) {
+    assert.ok(M.TTS_INTENTS.includes(intent), `${intent} is not a manifest intent`);
+  }
+  assert.equal(M.TTS_INTENTS.length, 17);
+});
+
+test('shouldSpeak enforces the 2 s gap and the 4 s repeat window', () => {
+  const empty = {};
+  assert.equal(M.shouldSpeak(0, empty, 'check'), true);
+  assert.equal(M.shouldSpeak(1999, { lastAt: 0, intents: {} }, 'check'), false);
+  assert.equal(M.shouldSpeak(2000, { lastAt: 0, intents: {} }, 'check'), true);
+  assert.equal(M.shouldSpeak(3000, { lastAt: 0, intents: { check: 1000 } }, 'check'), false);
+  assert.equal(M.shouldSpeak(5000, { lastAt: 0, intents: { check: 1000 } }, 'check'), true);
+  assert.equal(M.shouldSpeak(3000, { lastAt: 0, intents: { check: 1000 } }, 'move.best'), true);
+  assert.equal(M.shouldSpeak(0, empty, null), false);
+  assert.equal(M.shouldSpeak(10, empty, 'check', { minGap: 5 }), true);
+});
+
+test('pickClip only returns manifest paths', () => {
+  const clips = { check: ['tts/cs/check-1.mp3', 'tts/cs/check-2.mp3'] };
+  assert.equal(M.pickClip(clips, 'check', 0), 'tts/cs/check-1.mp3');
+  assert.equal(M.pickClip(clips, 'check', 1), 'tts/cs/check-2.mp3');
+  assert.equal(M.pickClip(clips, 'check', 2), 'tts/cs/check-1.mp3');
+  assert.equal(M.pickClip(clips, 'draw', 0), null);
+  assert.equal(M.pickClip(null, 'check', 0), null);
+  assert.equal(M.pickClip({ draw: [] }, 'draw', 0), null);
+});
+
+test('pieceLabel / squareLabel describe pieces for screen readers', () => {
+  assert.equal(M.pieceLabel('wp', 'cs'), 'bílý pěšec');
+  assert.equal(M.pieceLabel('bk', 'cs'), 'černý král');
+  assert.equal(M.pieceLabel('wr', 'cs'), 'bílá věž');
+  assert.equal(M.pieceLabel('bq', 'cs'), 'černá dáma');
+  assert.equal(M.pieceLabel('wq', 'en'), 'white queen');
+  assert.equal(M.pieceLabel(null, 'cs'), 'prázdné pole');
+  assert.equal(M.pieceLabel('xx', 'cs'), 'prázdné pole');
+  assert.equal(M.squareLabel('e4', 'wp', 'cs'), 'e4, bílý pěšec');
+  assert.equal(M.squareLabel('e4', null, 'cs'), 'e4, prázdné pole');
+  assert.equal(M.squareLabel('a1', 'br', 'en'), 'a1, black rook');
+});
+
+test('cursorSquare follows the board orientation and stops at edges', () => {
+  assert.equal(M.cursorSquare('e4', 'ArrowLeft', 'white'), 'd4');
+  assert.equal(M.cursorSquare('e4', 'ArrowRight', 'white'), 'f4');
+  assert.equal(M.cursorSquare('e4', 'ArrowUp', 'white'), 'e5');
+  assert.equal(M.cursorSquare('e4', 'ArrowDown', 'white'), 'e3');
+  assert.equal(M.cursorSquare('e4', 'ArrowLeft', 'black'), 'f4');
+  assert.equal(M.cursorSquare('e4', 'ArrowUp', 'black'), 'e3');
+  assert.equal(M.cursorSquare('a4', 'ArrowLeft', 'white'), null);
+  assert.equal(M.cursorSquare('a4', 'ArrowRight', 'black'), null);
+  assert.equal(M.cursorSquare('e8', 'ArrowUp', 'white'), null);
+  assert.equal(M.cursorSquare('e4', 'Enter', 'white'), null);
+  assert.equal(M.cursorSquare('', 'ArrowLeft', 'white'), null);
+});
+
+test('reducedMotion is false outside a browser', () => {
+  assert.equal(M.reducedMotion(), false);
+  assert.equal(M.LONG_PRESS_MS, 120);
+  assert.equal(M.DRAG_THRESHOLD_PX, 3);
+});
+
+/* ── 1.1.0 r2: ARIA grid indices the board wrapper relies on ─────────────── */
+
+test('every square gets a unique, stable sq-<square> cell id', () => {
+  const ids = [];
+  for (let fx = 0; fx < 8; fx += 1) {
+    for (let ry = 0; ry < 8; ry += 1) {
+      const square = M.squareAtGrid(fx, ry, 'white');
+      ids.push(`sq-${square}`);
+      assert.ok(/^sq-[a-h][1-8]$/.test(`sq-${square}`));
+    }
+  }
+  assert.equal(ids.length, 64);
+  assert.equal(new Set(ids).size, 64);
+  assert.ok(ids.includes('sq-e2'));
+});
+
+test('visual row/column indices stay 1..8 for both orientations', () => {
+  for (let fx = 0; fx < 8; fx += 1) {
+    for (let ry = 0; ry < 8; ry += 1) {
+      for (const orientation of ['white', 'black']) {
+        const square = M.squareAtGrid(fx, ry, orientation);
+        const col = orientation === 'white' ? fx : 7 - fx;
+        const row = orientation === 'white' ? ry : 7 - ry;
+        // the grid reports 1-based indices in the DOM
+        assert.ok(col + 1 >= 1 && col + 1 <= 8);
+        assert.ok(row + 1 >= 1 && row + 1 <= 8);
+        const back = M.squareAtGrid(col, row, 'white');
+        assert.equal(back, square);
+      }
+    }
+  }
+  // a DOM row (one absolute rank) maps to one visual row under a given flip
+  for (const orientation of ['white', 'black']) {
+    for (let ry = 0; ry < 8; ry += 1) {
+      const visual = new Set();
+      for (let fx = 0; fx < 8; fx += 1) {
+        visual.add(M.gridOf(M.squareAtGrid(fx, ry, orientation)).ry);
+      }
+      assert.equal(visual.size, 1);
+    }
+  }
+});
+
 console.log(`motion: ${passed}/${total} ok`);
 if (process.exitCode) {
   console.error('motion tests failed');

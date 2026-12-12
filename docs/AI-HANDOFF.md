@@ -12,6 +12,11 @@ games recorded by the companion bot. No account, no network, no framework on
 either side — `chesscoach/static/app.js` is hand-written DOM code and the server imports
 nothing outside the standard library plus `python-chess`.
 
+Since 1.1.0 it is also a teaching app: `chesscoach/lessons.py` is a data-only
+24-lesson course served through `/api/lessons`, a pre-rendered Czech coach voice
+lives in `chesscoach/static/tts/`, and the bot can be pinned to a real ELO
+(800–2100) or left in adaptive mode.
+
 ## Invariants (break these and the app is wrong, not just ugly)
 
 1. **The server owns the clock.** The browser only interpolates between
@@ -39,6 +44,17 @@ nothing outside the standard library plus `python-chess`.
    is pytest + `node --check` + `tests/e2e_api.py` (real HTTP, real
    Stockfish). The UI is not driven by a browser automation tool and must not
    become dependent on one.
+7. **Nothing is synthesised or fetched at runtime.** The coach voice is a set of
+   committed MP3s described by `chesscoach/static/tts/manifest.json`; `app.js`
+   plays only paths listed there, and `tools/gen_tts.py` (the only build-time
+   network user) is never imported by the package.
+8. **Lessons are data, not code.** `chesscoach/lessons.py` holds FEN plus
+   accepted UCI moves; validation, replies and progress belong to
+   `LessonGame`/`server.py`. A lesson move must be legal per python-chess — the
+   test suite parses every solution and reply.
+9. **The static gate is part of the definition of done.** `ruff check chesscoach
+   tests tools` and `mypy chesscoach` must be clean; `pre-commit` runs ruff,
+   ruff-format and `node --check` on the three browser scripts.
 
 ## File map and ownership
 
@@ -48,7 +64,9 @@ nothing outside the standard library plus `python-chess`.
 | `chesscoach/game.py` | one `Game`/`ImportedGame`: board, clock, bot thread, takeback, review worker, snapshot/restore, state payload | do HTTP, print, or own translations |
 | `chesscoach/rules.py` | legality, UCI normalisation, move flags, material, sacrifice detection | know about HTTP or text |
 | `chesscoach/clock.py` | authoritative per-side time with injectable `now` | talk to the engine |
-| `chesscoach/engine.py` | the single Stockfish process, `analyse`/`play`, level limits | grade moves or format output |
+| `chesscoach/engine.py` | the single Stockfish process, `analyse`/`play`, `level_limits` and ELO presets (`UCI_Elo` at 1320+, Skill Level 0–4 below) | grade moves or format output |
+| `chesscoach/lessons.py` | data-only course: 24 `Lesson` records (FEN, solutions, reply, i18n keys, teaches) and lookups | import the server, know about HTTP or progress |
+| `chesscoach/static/tts/` | pre-rendered coach clips + `manifest.json` (intents, voice, budget) | be generated at runtime |
 | `chesscoach/review.py` | classification, accuracy, whole-game analysis, eval curve, PGN headers, optional profile/model glue | do HTTP or hold game state |
 | `chesscoach/i18n.py` | every user-facing string in cs/en + plurals; raises on a missing key | translate ids, SAN or JSON keys |
 | `chesscoach/coach.py` | terminal client (`play`, `review`, `import`, `games`), `--lang` | duplicate grading logic |
@@ -59,12 +77,16 @@ nothing outside the standard library plus `python-chess`.
 | `chesscoach/static/motion.js` | pure animation/geometry/sound helpers (Node-testable) | touch the DOM beyond the passed elements |
 | `chesscoach/static/sw.js` | app-shell cache; never caches `/api/*` | cache game data |
 | `tests/` | pytest suite, motion suite, `e2e_api.py`, shared fake engine/clock | reach the network |
+| `tools/gen_tts.py` | build-time TTS generator (`edge-tts` + ffmpeg), budget checks, atomic manifest | ship at runtime or import from the package |
 | `docs/` | tutorial (cs/en), this handoff | drift from the actual UI labels |
 
 ## Tests and what each gate proves
 
 ```bash
-python3 -m pytest                    # 103 tests, stdlib + fake engine, no Stockfish needed
+python3 -m pytest                    # 191 tests, stdlib + fake engine, no Stockfish needed
+ruff check chesscoach tests tools    # E,F,W,I,UP,B,SIM at line length 100
+mypy chesscoach                      # py311, ignore_missing_imports, no strict mode
+pre-commit run --all-files           # ruff + ruff-format + node --check
 lsp-diag --no-daemon <file.py>       # pyright diagnostics on every touched module
 node --check chesscoach/static/app.js   # plus motion.js and sw.js
 python3 tests/e2e_api.py             # real server + real Stockfish, both colours (~15 s)
@@ -74,7 +96,12 @@ python3 tests/e2e_api.py             # real server + real Stockfish, both colour
   destination exposure only on the player's turn, clock drain/increment/flag,
   takeback for both colours, classification/accuracy/PGN, import shapes and
   path guard, motion constants, catalog completeness, Czech plurals and the
-  `lang=en` round trip.
+  `lang=en` round trip. Since 1.1.0 it also covers the 24 lessons (every
+  solution and reply legal, wrong move rejected), the ELO mapping and adaptive
+  step, and the TTS manifest (files exist, non-empty, under budget, no
+  hardcoded paths in `app.js`).
+- `ruff` + `mypy` prove style, import order and the Python type surface; they are
+  a CI job of their own, so a type error cannot ride along with a green test run.
 - `lsp-diag` proves the Python type surface still matches (TypedDict catalogs,
   engine protocol, payload shapes). A new diagnostic in a touched file is
   blocking.
@@ -105,8 +132,10 @@ python3 tests/e2e_api.py             # real server + real Stockfish, both colour
 
 ## Open work and the seams left for it
 
-- **Drills** — no puzzle/drill mode exists. Keys for it belong in `i18n.py`,
-  not in new literals; review categories are already stable ids to build on.
+- **Lessons beyond the exam** — the 24-lesson course is fixed data. Drills
+  generated from the player's own blunders, or spaced repetition over completed
+  lessons, would build on `LessonProgress` and the review categories but are not
+  implemented.
 - **Native wrapper** — the PWA works, but a Capacitor/WebView build that points
   at a LAN server still needs packaging work (icon, splash, token storage).
 - **HTTPS** — plain HTTP is fine on loopback and playable on LAN; service
@@ -120,6 +149,10 @@ python3 tests/e2e_api.py             # real server + real Stockfish, both colour
 
 - Do not add an online driver (Selenium/Playwright/Puppeteer) or any headless
   browser dependency; e2e goes through `tests/e2e_api.py`.
+- Do not call `edge-tts`, any TTS API or the network from runtime code paths —
+  the voice is pre-rendered; only `tools/gen_tts.py` may generate clips.
+- Do not add runtime dependencies for linting or typing; ruff and mypy are dev
+  extras and a separate CI job.
 - Do not localize enum values, verdict ids, UCI/SAN, result strings or JSON
   keys — only display text, and only through `i18n.py`.
 - Do not re-download, re-encode or replace `chesscoach/static/vendor/` assets;
@@ -135,9 +168,11 @@ python3 tests/e2e_api.py             # real server + real Stockfish, both colour
 ## Snapshot format
 
 `Game.to_record()` is the persistence contract: `id`, `kind=web`, player,
-colours, mode, level, base/inc, `start_fen`, depths, `moves` (list of dicts with
+colours, mode, level, `elo`, base/inc, `start_fen`, depths, `moves` (list of dicts with
 `uci`), `records` (string ply keys), clocks, flagged/resigned/over/result, eval,
 engine error, language and the review block. `Game.from_record()` replays legal
 `uci` values, restores clocks from "now" (downtime is not charged), restarts the
-bot if it is its turn, and re-attaches the review report when present. Keep
-`tests/test_production.py` green when touching that shape.
+bot if it is its turn, and re-attaches the review report when present. Lesson
+progress is a separate store (`lessons.json`, via `atomic_write_json`), not part
+of the game record. Keep `tests/test_production.py` green when touching that
+shape.

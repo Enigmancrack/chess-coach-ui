@@ -3,11 +3,14 @@
 Writes go through a temporary file in the same directory followed by an
 ``os.replace`` so a crash can never leave a half-written record behind.
 """
+
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
+import sys
 import time
 import uuid
 from pathlib import Path
@@ -27,10 +30,8 @@ def atomic_write_json(path: Path, payload: Any) -> None:
             os.fsync(fh.fileno())
         os.replace(tmp, path)
     finally:
-        try:
+        with contextlib.suppress(OSError):
             tmp.unlink()
-        except OSError:
-            pass
 
 
 def read_json(path: Path) -> dict[str, Any]:
@@ -118,3 +119,66 @@ class WebGameStore:
 
 def default_store() -> JsonStore:
     return JsonStore()
+
+
+class LessonProgress:
+    """Completed lessons, kept in one small JSON file next to the game records.
+
+    A corrupt or half-written file must never take the server down: the loader
+    falls back to "nothing completed", prints one warning per process and the
+    next ``mark()`` rewrites the file cleanly.
+    """
+
+    FILE_NAME = "lessons.json"
+
+    def __init__(self, path: str | Path | None = None) -> None:
+        env = os.environ.get("COACH_DATA_DIR")
+        base = Path(env) if env else (Path.home() / ".chess_coach_games")
+        self.path = Path(path) if path else base / self.FILE_NAME
+        self._warned = False
+
+    def _warn(self, reason: object) -> None:
+        if self._warned:
+            return
+        self._warned = True
+        print(
+            f"chess-coach: {self.path} unreadable ({reason}); lesson progress starts empty",
+            file=sys.stderr,
+        )
+
+    def read(self) -> dict[str, Any]:
+        try:
+            data = read_json(self.path)
+        except FileNotFoundError:
+            return {}
+        except (OSError, json.JSONDecodeError, ValueError) as exc:
+            self._warn(exc)
+            return {}
+        completed = data.get("completed")
+        if not isinstance(completed, list):
+            return {}
+        return data
+
+    def completed(self) -> set[str]:
+        return {str(item) for item in self.read().get("completed", []) if isinstance(item, str)}
+
+    def mark(self, lesson_id: str) -> None:
+        """Record a finished lesson; atomic, idempotent, tolerant to junk."""
+        lesson_id = str(lesson_id or "").strip()
+        if not lesson_id:
+            return
+        data = self.read()
+        done = [item for item in data.get("completed", []) if isinstance(item, str)]
+        if lesson_id not in done:
+            done.append(lesson_id)
+        payload = {"completed": sorted(done), "updated": time.time()}
+        try:
+            atomic_write_json(self.path, payload)
+        except OSError as exc:
+            self._warn(exc)
+
+    def clear(self) -> None:
+        try:
+            atomic_write_json(self.path, {"completed": [], "updated": time.time()})
+        except OSError as exc:
+            self._warn(exc)

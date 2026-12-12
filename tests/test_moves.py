@@ -1,8 +1,8 @@
 """Move normalisation and legal-destination exposure."""
+
 from __future__ import annotations
 
 import chess
-
 import chesscoach.rules as rules
 from chesscoach.game import Game
 
@@ -40,7 +40,7 @@ def test_illegal_and_malformed_moves():
     board = chess.Board()
     assert rules.normalise_uci(board, "e2e5") is None
     assert rules.normalise_uci(board, "xyz") is None
-    assert rules.normalise_uci(board, "e2e4q") is not None   # stray letter stripped
+    assert rules.normalise_uci(board, "e2e4q") is not None  # stray letter stripped
     assert rules.normalise_uci(board, "") is None
 
 
@@ -72,7 +72,12 @@ def test_player_move_is_recorded_and_bot_replies(fake_engine):
     assert state["last_move"]["from"] == state["moves"][-1]["uci"][:2]
     assert state["note"] is not None
     assert state["note"]["verdict"] in (
-        "best", "good", "inaccuracy", "mistake", "blunder", "book",
+        "best",
+        "good",
+        "inaccuracy",
+        "mistake",
+        "blunder",
+        "book",
     )
 
 

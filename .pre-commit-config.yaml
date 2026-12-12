@@ -1,0 +1,27 @@
+# Local quality gate. Install once per clone:
+#   pip install -e ".[dev]" && pre-commit install
+# Run the whole tree by hand:
+#   pre-commit run --all-files
+default_install_hook_types: [pre-commit]
+fail_fast: false
+
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      - id: ruff
+        name: ruff check
+        args: [--fix, --exit-non-zero-on-fix]
+        types_or: [python, pyi]
+      - id: ruff-format
+        name: ruff format
+        types_or: [python, pyi]
+
+  - repo: local
+    hooks:
+      - id: node-check
+        name: node --check (browser scripts)
+        entry: bash -c 'for f in "$@"; do node --check "$f" || exit 1; done' --
+        language: system
+        files: ^chesscoach/static/(app|motion|sw)\.js$
+        pass_filenames: true

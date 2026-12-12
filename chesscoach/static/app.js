@@ -12,6 +12,46 @@ const LABEL = {
   blunder: 'Blunder', miss: 'Miss'
 };
 const MODE_LABEL = { training: 'Trénink', sharp: 'Ostrá', analysis: 'Analýza', import: 'Import' };
+const SECTION_LABEL = { play: 'Hrát', lessons: 'Trénink', practice: 'Practice' };
+/* Strings added in 1.1.0 that may not exist in the server catalog yet. The
+   frontend `t()` path is the documented fallback, so they live here in both
+   languages instead of blocking on i18n.py. */
+const FALLBACK_UI = {
+  cs: {
+    settings: 'Nastavení',
+    skip_to_board: 'Přeskočit na desku',
+    board_keyboard_hint: 'Šipky posouvají kurzor, Enter nebo mezerník vybírá a potvrzuje, Esc ruší výběr i premove.',
+    selection_cleared: 'Výběr zrušen.',
+    toast_settings_failed: 'Nastavení se nepodařilo uložit.',
+    toast_lesson_failed: 'Lekci se nepodařilo otevřít.',
+    lesson_category_basics: 'Základy',
+    lesson_category_rules: 'Pravidla',
+    lesson_category_tactics: 'Taktika',
+    lesson_category_endgame: 'Koncovky',
+    lesson_category_opening: 'Zahájení',
+    lesson_category_exam: 'Zkouška'
+  },
+  en: {
+    settings: 'Settings',
+    skip_to_board: 'Skip to the board',
+    board_keyboard_hint: 'Arrow keys move the cursor, Enter or Space selects and confirms, Esc cancels the selection and the premove.',
+    selection_cleared: 'Selection cleared.',
+    toast_settings_failed: 'The settings could not be saved.',
+    toast_lesson_failed: 'The lesson could not be opened.',
+    lesson_category_basics: 'Basics',
+    lesson_category_rules: 'Rules',
+    lesson_category_tactics: 'Tactics',
+    lesson_category_endgame: 'Endgames',
+    lesson_category_opening: 'Openings',
+    lesson_category_exam: 'Exam'
+  }
+};
+const LESSON_CATEGORY = {
+  basics: 'Základy', rules: 'Pravidla', tactics: 'Taktika',
+  endgame: 'Koncovky', opening: 'Zahájení', exam: 'Zkouška'
+};
+const LESSON_ORDER = ['basics', 'rules', 'tactics', 'endgame', 'opening', 'exam'];
+const TTS_MANIFEST = 'tts/manifest.json';
 const PRESETS = [
   [180, 0], [180, 2], [300, 0], [300, 5],
   [600, 0], [600, 5], [900, 10], [1800, 0]
@@ -57,7 +97,24 @@ const S = {
   ui: {},
   authToken: null,
   authRequired: false,
-  installEvent: null
+  installEvent: null,
+  /* 1.1.0 — sections, lessons, settings, coach voice, keyboard cursor */
+  section: 'play',
+  lesson: null,
+  lessonTask: 0,
+  lessons: [],
+  lessonProgress: { completed: [], total: 24 },
+  settings: {
+    elo: null, adaptive: false, voice: false, volume: 0.8,
+    presets: [800, 1000, 1200, 1500, 1800, 2100], effective: null
+  },
+  tts: {
+    clips: null, audio: null, lastAt: 0, intents: {}, pending: null, playing: false
+  },
+  cursor: 'e2',
+  announceTimer: null,
+  lessonSig: '',
+  lessonDetailSig: ''
 };
 
 const MOTION = window.ChessMotion;
@@ -184,24 +241,525 @@ function t(key, fallback = '') {
   return value === undefined || value === null ? fallback : String(value);
 }
 
+/** Catalog first, then the bundled 1.1.0 table, then the Czech literal. */
+function ui(key, czech = '') {
+  const value = t(key);
+  if (value) return value;
+  const table = FALLBACK_UI[S.lang] || FALLBACK_UI.cs;
+  return table[key] || czech || '';
+}
+
 function applyI18n() {
   document.documentElement.lang = S.lang;
   document.querySelectorAll('[data-i18n]').forEach((node) => {
-    const value = t(node.dataset.i18n);
+    const value = t(node.dataset.i18n) || ui(node.dataset.i18n);
     if (value) node.textContent = value;
   });
   document.querySelectorAll('[data-i18n-title]').forEach((node) => {
-    const value = t(node.dataset.i18nTitle);
+    const value = t(node.dataset.i18nTitle) || ui(node.dataset.i18nTitle);
     if (value) node.title = value;
   });
   document.querySelectorAll('[data-i18n-placeholder]').forEach((node) => {
-    const value = t(node.dataset.i18nPlaceholder);
+    const value = t(node.dataset.i18nPlaceholder) || ui(node.dataset.i18nPlaceholder);
     if (value) node.placeholder = value;
   });
   document.querySelectorAll('[data-i18n-aria-label]').forEach((node) => {
-    const value = t(node.dataset.i18nAriaLabel);
+    const value = t(node.dataset.i18nAriaLabel) || ui(node.dataset.i18nAriaLabel);
     if (value) node.setAttribute('aria-label', value);
   });
+  // The grid label carries the cursor square; placeCursor is its owner, so a
+  // language switch has to rebuild it instead of leaving the bare noun behind.
+  if ($('squares')) placeCursor();
+}
+
+/* ── accessibility announcements ───────────────────────────────────────── */
+
+/** Polite screen-reader announcement; clears first so repeats are spoken. */
+function announce(text) {
+  if (!text) return;
+  const region = $('liveRegion');
+  if (!region) return;
+  region.textContent = '';
+  clearTimeout(S.announceTimer);
+  S.announceTimer = setTimeout(() => { region.textContent = String(text); }, 30);
+}
+
+/** "e4, bílý pěšec" for the current position (absolute squares). */
+function squareAriaLabel(square) {
+  return MOTION.squareLabel(square, S.boardMap.get(square), S.lang);
+}
+
+/** Stable, orientation-independent DOM id for one gridcell (`sq-e4`). */
+function squareId(square) {
+  return `sq-${square}`;
+}
+
+/** All gridcells, flattened over the role="row" wrappers the grid owns. */
+function boardCells() {
+  return $('squares').querySelectorAll('.sq');
+}
+
+/**
+ * Point aria-activedescendant at the keyboard cursor and re-index the cells
+ * for the current orientation (row/column index always means the VISUAL
+ * row/column, so a flipped board still announces the right coordinates).
+ */
+function placeCursor() {
+  const grid = $('squares');
+  if (!grid) return;
+  for (const row of grid.querySelectorAll('[role="row"]')) {
+    const first = row.firstElementChild;
+    if (first) row.setAttribute('aria-rowindex', String(squareToGrid(first.dataset.square).ry + 1));
+  }
+  for (const cell of boardCells()) {
+    cell.setAttribute('aria-colindex', String(squareToGrid(cell.dataset.square).fx + 1));
+  }
+  grid.setAttribute('aria-activedescendant', squareId(S.cursor));
+  grid.setAttribute('aria-label',
+    `${t('board', 'Šachovnice')} — ${t('lesson_position', 'Pozice')} ${S.cursor}`);
+}
+
+/** Refresh gridcell labels + the focused (active-descendant) keyboard cursor. */
+function updateBoardAria() {
+  for (const cell of boardCells()) {
+    const square = cell.dataset.square;
+    cell.setAttribute('aria-label', squareAriaLabel(square));
+    cell.classList.toggle('cursor', square === S.cursor);
+  }
+  placeCursor();
+}
+
+/* ── settings: ELO presets, adaptive mode, coach voice ─────────────────── */
+
+function applySettingsPayload(data) {
+  if (!data || typeof data !== 'object') return;
+  if ('elo' in data) {
+    S.settings.elo = typeof data.elo === 'number' ? data.elo : null;
+  }
+  if ('adaptive' in data) S.settings.adaptive = Boolean(data.adaptive);
+  if ('voice' in data) S.settings.voice = Boolean(data.voice);
+  if ('voice_volume' in data) {
+    const volume = Number(data.voice_volume);
+    S.settings.volume = Number.isFinite(volume) ? clamp(volume, 0, 1) : S.settings.volume;
+  }
+  if (Array.isArray(data.elo_presets) && data.elo_presets.length) {
+    const presets = data.elo_presets.map(Number).filter((v) => Number.isFinite(v));
+    if (presets.length) S.settings.presets = presets;
+  }
+  if ('elo_effective' in data) {
+    S.settings.effective = typeof data.elo_effective === 'number'
+      ? data.elo_effective : null;
+  }
+}
+
+async function sendSettings(patch) {
+  try {
+    const out = await api('api/settings', { method: 'POST', body: patch });
+    applySettingsPayload(out);
+    if (out && out.ui) S.ui = out.ui;
+    if (out && out.labels) S.labels = out.labels;
+    applyI18n();
+    renderSettings();
+    return out;
+  } catch (error) {
+    renderSettings();
+    showToast((error.data && error.data.error)
+      || ui('toast_settings_failed', 'Nastavení se nepodařilo uložit.'));
+    return null;
+  }
+}
+
+function renderSettings() {
+  const host = $('eloChips');
+  if (host) {
+    host.replaceChildren();
+    const options = [{ value: null, label: t('elo_off', 'vypnuto') }]
+      .concat(S.settings.presets.map((value) => ({ value, label: String(value) })));
+    for (const option of options) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip';
+      chip.dataset.elo = option.value === null ? 'off' : String(option.value);
+      chip.textContent = option.label;
+      chip.setAttribute('aria-pressed', String(S.settings.elo === option.value));
+      chip.classList.toggle('on', S.settings.elo === option.value);
+      host.appendChild(chip);
+    }
+  }
+  $('adaptiveToggle').checked = S.settings.adaptive;
+  $('voiceToggle').checked = S.settings.voice;
+  $('voiceVolume').value = String(S.settings.volume);
+  $('voiceVolumeOut').textContent = S.settings.volume.toFixed(2);
+  const effective = S.settings.effective;
+  const tag = $('eloTag');
+  if (effective === null || effective === undefined) {
+    tag.textContent = t('elo_off', 'vypnuto');
+  } else {
+    tag.textContent = S.settings.adaptive
+      ? `ELO ${effective} · ${t('adaptive', 'Adaptivní')}`
+      : `ELO ${effective}`;
+  }
+}
+
+/* ── coach voice (clips come from tts/manifest.json only) ─────────────── */
+
+async function loadTtsManifest() {
+  if (S.tts.clips) return S.tts.clips;
+  try {
+    const response = await fetch(TTS_MANIFEST, { cache: 'force-cache' });
+    if (!response.ok) return null;
+    const data = await response.json();
+    S.tts.clips = (data && typeof data.clips === 'object') ? data.clips : {};
+  } catch (error) {
+    S.tts.clips = null;
+  }
+  return S.tts.clips;
+}
+
+/**
+ * Speaking is limited to the practice game (move verdicts) and to lessons
+ * (their own correct/wrong clips) — the Hrát section stays silent unless the
+ * voice toggle is turned on there explicitly.
+ */
+function voiceReady() {
+  if (!S.settings.voice || !S.soundOn) return false;
+  return S.section === 'practice' || (S.section === 'lessons' && Boolean(S.lesson));
+}
+
+function stopSpeech() {
+  S.tts.pending = null;
+  if (!S.tts.audio) return;
+  try { S.tts.audio.pause(); } catch (error) { /* never started */ }
+  S.tts.playing = false;
+}
+
+function playClip(clip, intent, now) {
+  let audio = S.tts.audio;
+  if (!audio) {
+    audio = new Audio();
+    audio.preload = 'auto';
+    S.tts.audio = audio;
+  }
+  audio.onended = () => {
+    S.tts.playing = false;
+    const next = S.tts.pending;
+    S.tts.pending = null;
+    if (next) speak(next);
+  };
+  audio.onerror = () => { S.tts.playing = false; };
+  audio.src = clip;
+  audio.volume = clamp(S.settings.volume, 0, 1);
+  S.tts.lastAt = now;
+  S.tts.intents[intent] = now;
+  S.tts.playing = true;
+  const started = audio.play();
+  if (started && typeof started.catch === 'function') {
+    started.catch(() => { S.tts.playing = false; });
+  }
+}
+
+/** One clip per 2 s, same intent at most every 4 s, newest queued only. */
+function speak(intent) {
+  if (!intent || !voiceReady()) return;
+  const now = performance.now();
+  if (!MOTION.shouldSpeak(now, S.tts, intent)) return;
+  const clip = MOTION.pickClip(S.tts.clips, intent, Math.random() * 1000);
+  if (!clip) return;
+  if (S.tts.playing) { S.tts.pending = intent; return; }
+  playClip(clip, intent, now);
+}
+
+function speakForMove(move, st) {
+  if (!voiceReady() || !st || S.lesson) return;
+  const item = move || {};
+  const flags = item.flags || {};
+  const intent = MOTION.ttsIntent({
+    verdict: item.verdict,
+    capture: Boolean(flags.capture),
+    castle: Boolean(flags.castle),
+    promotion: Boolean(flags.promotion),
+    check: Boolean(st.check),
+    over: Boolean(st.over),
+    result: st.result,
+    myColor: st.my_color
+  });
+  speak(intent);
+}
+
+/** Adaptive mode moved the rating: say so after a finished game. */
+async function announceEloShift() {
+  if (!S.settings.adaptive) return;
+  const before = S.settings.effective;
+  try {
+    const out = await api('api/settings');
+    applySettingsPayload(out);
+    renderSettings();
+  } catch (error) {
+    return;
+  }
+  const after = S.settings.effective;
+  if (before === null || before === undefined || after === null
+    || after === undefined || after === before) return;
+  speak(after > before ? 'elo.up' : 'elo.down');
+  announce(`${t('elo', 'ELO')} ${before} → ${after}`);
+}
+
+/* ── lessons ───────────────────────────────────────────────────────────── */
+
+async function loadLessons() {
+  try {
+    const data = await api('api/lessons');
+    S.lessons = Array.isArray(data.lessons) ? data.lessons : [];
+    const progress = data.progress || {};
+    // The server sends the ids as `completed_ids` and a plain count as
+    // `completed` (older clients only had the list, so accept both shapes).
+    const doneIds = Array.isArray(progress.completed_ids)
+      ? progress.completed_ids
+      : (Array.isArray(progress.completed) ? progress.completed : []);
+    S.lessonProgress = {
+      completed: doneIds,
+      total: Number(progress.total) || S.lessons.length || 24
+    };
+  } catch (error) {
+    S.lessons = [];
+  }
+  renderLessonList();
+}
+
+function lessonCompleted(id) {
+  return (S.lessonProgress.completed || []).includes(id);
+}
+
+function renderLessonList() {
+  const host = $('lessonList');
+  const signature = `${S.lang}|${S.lessons.length}|${S.lesson && S.lesson.id}|`
+    + `${S.lesson && S.lesson.done}|${(S.lessonProgress.completed || []).join(',')}`;
+  if (signature === S.lessonSig) return;
+  S.lessonSig = signature;
+  $('lessonProgress').textContent =
+    `${(S.lessonProgress.completed || []).length} / ${S.lessonProgress.total}`;
+  host.replaceChildren();
+  if (!S.lessons.length) {
+    const empty = document.createElement('p');
+    empty.className = 'muted small';
+    empty.textContent = t('loading', 'Načítám…');
+    host.appendChild(empty);
+    return;
+  }
+  const groups = new Map();
+  for (const lesson of S.lessons) {
+    const key = LESSON_ORDER.includes(lesson.category) ? lesson.category : 'basics';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(lesson);
+  }
+  for (const key of LESSON_ORDER) {
+    const rows = groups.get(key);
+    if (!rows || !rows.length) continue;
+    const box = document.createElement('div');
+    box.className = 'lesson-cat';
+    const head = document.createElement('h3');
+    head.textContent = ui(`lesson_category_${key}`, LESSON_CATEGORY[key]);
+    box.appendChild(head);
+    for (const lesson of rows) {
+      const done = Boolean(lesson.done) || lessonCompleted(lesson.id);
+      const active = Boolean(S.lesson && S.lesson.id === lesson.id);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'lesson-row';
+      button.dataset.lesson = lesson.id;
+      button.classList.toggle('done', done);
+      button.classList.toggle('on', active);
+      button.setAttribute('aria-pressed', String(active));
+      const mark = document.createElement('span');
+      mark.className = 'lesson-mark';
+      mark.textContent = done ? '✓' : '○';
+      const order = document.createElement('span');
+      order.className = 'lesson-order';
+      order.textContent = String(lesson.order).padStart(2, '0');
+      const name = document.createElement('span');
+      name.className = 'lesson-name';
+      name.textContent = lesson.title || lesson.id;
+      button.append(mark, order, name);
+      box.appendChild(button);
+    }
+    host.appendChild(box);
+  }
+}
+
+function renderLessonDetail() {
+  const lesson = S.lesson;
+  const detail = $('lessonDetail');
+  if (!lesson) {
+    detail.classList.add('hidden');
+    return;
+  }
+  detail.classList.remove('hidden');
+  const signature = `${lesson.id}|${lesson.task}|${lesson.tasks}|`
+    + `${lesson.done}|${lesson.theory ? 1 : 0}|${S.lang}`;
+  if (signature !== S.lessonDetailSig) {
+    S.lessonDetailSig = signature;
+    $('lessonTitle').textContent = lesson.title || lesson.id;
+    $('lessonGoal').textContent = lesson.goal || '';
+    const theory = lesson.theory || '';
+    $('lessonTheory').textContent = theory;
+    $('lessonTheoryWrap').classList.toggle('hidden', !theory);
+  }
+  const finished = Boolean(lesson.done);
+  $('lessonNextBtn').classList.toggle('hidden', !finished);
+  renderLessonList();
+}
+
+/** Merge the per-poll lesson info (position, task, done) into the panel. */
+function applyLessonState(st) {
+  if (!st || !st.lesson) return;
+  const info = st.lesson;
+  const merged = { ...(S.lesson || {}), ...info };
+  if (S.lesson && S.lesson.theory) merged.theory = S.lesson.theory;
+  S.lesson = merged;
+  if (typeof info.task === 'number') {
+    if (S.lessonTask && info.task !== S.lessonTask) {
+      // A new task loads a different position: never tween across boards.
+      S.forceRender = true;
+    }
+    S.lessonTask = info.task;
+  }
+  if (info.done && !lessonCompleted(info.id)) {
+    S.lessonProgress.completed = S.lessonProgress.completed.concat([info.id]);
+  }
+  renderLessonDetail();
+}
+
+function showLessonVerdict(verdict) {
+  if (!verdict) return;
+  const host = $('lessonFeedback');
+  host.classList.remove('hidden', 'ok', 'bad');
+  if (verdict.correct) {
+    host.classList.add('ok');
+    host.textContent = verdict.explanation
+      || t('lesson_correct', 'Výborně, přesně tak!');
+    if (verdict.done) {
+      host.textContent += ` ${t('lesson_done', 'Lekce splněna')}.`;
+      if (!lessonCompleted(verdict.id)) {
+        S.lessonProgress.completed = S.lessonProgress.completed.concat([verdict.id]);
+      }
+    }
+    speak('lesson.correct');
+    announce(host.textContent);
+  } else {
+    host.classList.add('bad');
+    const hint = S.lesson && S.lesson.hint ? ` ${S.lesson.hint}` : '';
+    host.textContent = `${t('lesson_wrong', 'Tohle není řešení — zkus to znovu.')}${hint}`;
+    playSound('illegal');
+    speak('lesson.wrong');
+    announce(host.textContent);
+  }
+  $('lessonDetail').classList.remove('hidden');
+  $('lessonNextBtn').classList.toggle('hidden', !verdict.done);
+  renderLessonList();
+}
+
+async function openLesson(id) {
+  if (!id) return;
+  stopPolling();
+  stopSpeech();
+  try {
+    const detail = await api(`api/lessons/${encodeURIComponent(id)}`);
+    const started = await api('api/lesson',
+      { method: 'POST', body: { id, lang: S.lang } });
+    S.lesson = { ...(detail.lesson || {}), ...(started.lesson || {}) };
+    S.lesson.theory = detail.theory || '';
+    S.lessonTask = 0;
+    S.st = null;
+    S.review = null;
+    S.reviewActive = false;
+    S.reviewBusy = false;
+    S.reviewPly = 0;
+    $('reviewPanel').classList.add('hidden');
+    $('rvProgress').classList.add('hidden');
+    S.playedUci = new Set();
+    S.orientation = 'white';
+    S.gid = started.gid;
+    S.cursor = 'e2';
+    buildSquares();
+    applyState(started);
+    renderLessonDetail();
+    $('lessonFeedback').classList.add('hidden');
+    $('lessonFeedback').textContent = '';
+    hideSetup();
+    history.replaceState(null, '', `#lesson=${encodeURIComponent(id)}`);
+    startPolling();
+    tickClocks();
+    announce(`${t('lesson_position', 'Pozice')} ${S.lesson.title || id}: ${S.lesson.goal || ''}`);
+  } catch (error) {
+    showToast((error.data && error.data.error)
+      || ui('toast_lesson_failed', 'Lekci se nepodařilo otevřít.'));
+  }
+}
+
+async function showLessonHint() {
+  if (!S.lesson) return;
+  let hint = S.lesson.hint || '';
+  if (!hint) {
+    try {
+      const out = await api('api/lesson/hint',
+        { method: 'POST', body: { id: S.lesson.id, lang: S.lang } });
+      hint = out.hint || '';
+      S.lesson.hint = hint;
+    } catch (error) {
+      hint = '';
+    }
+  }
+  const host = $('lessonFeedback');
+  host.classList.remove('hidden', 'ok', 'bad');
+  host.textContent = `${t('lesson_hint', 'Nápověda')}: ${hint}`;
+  announce(host.textContent);
+}
+
+function nextLesson() {
+  if (!S.lesson) return;
+  const index = S.lessons.findIndex((lesson) => lesson.id === S.lesson.id);
+  const next = index >= 0 ? S.lessons[index + 1] : null;
+  if (next) openLesson(next.id);
+  else showToast(t('lesson_done', 'Lekce splněna'));
+}
+
+/* ── sections: Hrát / Trénink / Practice ──────────────────────────────── */
+
+function setSection(section) {
+  const next = ['play', 'lessons', 'practice'].includes(section) ? section : 'play';
+  const leavingLesson = S.section === 'lessons' && next !== 'lessons';
+  S.section = next;
+  document.body.dataset.section = next;
+  for (const button of $('modeSwitch').querySelectorAll('.mode-btn')) {
+    const active = button.dataset.section === next;
+    button.classList.toggle('on', active);
+    button.setAttribute('aria-pressed', String(active));
+  }
+  $('lessonPanel').classList.toggle('hidden', next !== 'lessons');
+  if (leavingLesson) leaveLesson();
+  if (next === 'lessons') {
+    hideSetup();
+    if (!S.lessons.length) loadLessons();
+  } else if (next === 'practice' && !S.gid) {
+    showSetup();
+  }
+  savePrefs();
+}
+
+function leaveLesson() {
+  if (!S.lesson) return;
+  stopPolling();
+  stopSpeech();
+  S.lesson = null;
+  S.lessonTask = 0;
+  S.gid = null;
+  S.st = null;
+  $('lessonDetail').classList.add('hidden');
+  $('lessonFeedback').classList.add('hidden');
+  $('lessonFeedback').textContent = '';
+  history.replaceState(null, '', location.pathname);
+  resetGameView();
+  rerenderBoard();
 }
 
 function showAuth(message = '') {
@@ -252,19 +810,32 @@ function buildSquares() {
   const host = $('squares');
   const fragment = document.createDocumentFragment();
   for (let ry = 0; ry < 8; ry += 1) {
+    // A grid may only own role="row" elements; the wrapper is layout-neutral
+    // (display: contents), so the absolute cell coordinates stay byte-identical.
+    const row = document.createElement('div');
+    row.className = 'sq-row';
+    row.setAttribute('role', 'row');
+    row.setAttribute('aria-rowindex', String(ry + 1));
+    row.style.display = 'contents';
     for (let fx = 0; fx < 8; fx += 1) {
       // Cells always carry the ABSOLUTE square; orientation only moves them
       // inside the grid, so highlights and legal moves stay readable.
       const square = `${FILES[fx]}${8 - ry}`;
       const cell = document.createElement('div');
       cell.className = 'sq';
+      cell.id = squareId(square);
       cell.dataset.square = square;
+      cell.setAttribute('role', 'gridcell');
+      cell.setAttribute('aria-colindex', String(fx + 1));
+      cell.setAttribute('aria-label', squareAriaLabel(square));
       const grid = squareToGrid(square);
       cell.style.order = String(grid.ry * 8 + grid.fx);
-      fragment.appendChild(cell);
+      row.appendChild(cell);
     }
+    fragment.appendChild(row);
   }
   host.replaceChildren(fragment);
+  placeCursor();
 }
 
 /* ── transform tweens (requestAnimationFrame, never left/top) ─────────── */
@@ -273,7 +844,7 @@ const TWEENS = new Map();
 let rafId = null;
 
 function animMs() {
-  return MOTION.animationMs(S.animSpeed);
+  return MOTION.reducedMotion() ? 0 : MOTION.animationMs(S.animSpeed);
 }
 
 /** Re-read the board box; pieces are placed in pixels so 12.5% stays exact. */
@@ -456,7 +1027,7 @@ function renderHighlights() {
         && premove.from[0] !== premove.to[0])
     : false;
 
-  for (const cell of $('squares').children) {
+  for (const cell of boardCells()) {
     const square = cell.dataset.square;
     const occupant = S.boardMap.get(square);
     const isTarget = targets.has(square);
@@ -482,7 +1053,12 @@ function renderHighlights() {
     cell.classList.toggle('pm-to', isPremove);
     cell.classList.toggle('pdot', isPremove && !premoveCapture);
     cell.classList.toggle('pcap', isPremove && premoveCapture);
+    cell.classList.toggle('origin', Boolean(S.drag && S.drag.moved
+      && square === S.drag.square));
+    cell.classList.toggle('cursor', square === S.cursor);
+    cell.setAttribute('aria-label', squareAriaLabel(square));
   }
+  placeCursor();
 }
 
 /* ── state application ─────────────────────────────────────────────────── */
@@ -503,6 +1079,11 @@ function applyState(st) {
   S.legal = st.legal || {};
   S.lastStateAt = performance.now();
 
+  // Lesson progress must land before the board renders: a new task swaps the
+  // position and needs the instant (no-tween) path.
+  if (st.lesson) applyLessonState(st);
+  else if (S.lesson && !st.lesson) S.lesson = null;
+
   if (!S.reviewActive) {
     const takeback = sameGame && prev.moves.length > st.moves.length;
     S.boardMap = fenToMap(st.fen);
@@ -514,6 +1095,7 @@ function applyState(st) {
       S.lastMove = st.last_move || null;
       S.selected = null;
     }
+    if (st.last_move && st.last_move.to) S.cursor = st.last_move.to;
     renderHighlights();
   }
 
@@ -525,15 +1107,26 @@ function applyState(st) {
   renderEvalBar();
   renderMoves(st.moves || []);
   renderCoach(st);
+  if (st.note && st.note.text
+    && (!prev || !prev.note || prev.note.text !== st.note.text)) {
+    announce(st.note.text);
+    speakNote(st.note, st);
+  }
   updateStatus(st);
   updateButtons(st);
   playMoveSounds(sameGame ? prev : null, st);
+  updateBoardAria();
 
   if (st.over) {
     S.premove = null;
     if (!st.imported && (!sameGame || !prev.over)) {
       // Victory/defeat lands 600 ms after the final move, never mid-slide.
       setTimeout(() => playResultSound(st), 600);
+      announce(`${
+        st.result === '1/2-1/2' ? t('draw', 'Remíza')
+          : `${t('end', 'Konec')}: ${st.result || ''}`}`);
+      speakForMove((st.moves || [])[st.moves.length - 1], st);
+      announceEloShift();
     }
   } else {
     tryPremove(st);
@@ -677,6 +1270,13 @@ function updateStatus(st) {
 
 function updateButtons(st) {
   if (!st) return;
+  if (S.lesson) {
+    $('takebackBtn').disabled = true;
+    $('resignBtn').disabled = true;
+    $('reviewBtn').disabled = true;
+    $('reviewBtn').textContent = t('analyse', 'Analyzovat partii');
+    return;
+  }
   const hasPlayerMove = (st.moves || []).some((m) => m.color === st.my_color);
   $('takebackBtn').disabled = Boolean(st.thinking || st.over || !hasPlayerMove);
   $('resignBtn').disabled = Boolean(st.over);
@@ -689,6 +1289,17 @@ function updateButtons(st) {
 
 function updateSideLabels(st) {
   if (!st) return;
+  if (S.lesson) {
+    // A lesson has no clock: the two clock rows show the lesson instead.
+    $('nameTop').textContent = S.lesson.title || '';
+    $('timeTop').textContent = '';
+    $('nameBottom').textContent = `${t('lesson_position', 'Pozice')} `
+      + `${S.lesson.task || 1}/${S.lesson.tasks || 1}`;
+    $('timeBottom').textContent = S.lesson.done ? t('lesson_done', 'Lekce splněna') : '';
+    $('clockTop').classList.remove('active');
+    $('clockBottom').classList.remove('active');
+    return;
+  }
   const topColor = S.orientation === 'white' ? 'black' : 'white';
   const bottomColor = S.orientation;
   const name = (color) => (color === st.my_color
@@ -706,6 +1317,7 @@ function updateSideLabels(st) {
 function tickClocks() {
   const st = S.st;
   if (!st) return;
+  if (S.lesson) return; // lesson tasks have no time control
   const elapsed = (performance.now() - S.lastStateAt) / 1000;
   const topColor = S.orientation === 'white' ? 'black' : 'white';
   const bottomColor = S.orientation;
@@ -817,7 +1429,26 @@ function playMoveSounds(prev, st) {
     if (S.playedUci.has(key)) continue;
     S.playedUci.add(key);
     playMoveEvent(MOTION.soundForMove(move, st.my_color));
+    announce(`${move.color === st.my_color ? t('you', 'Ty') : t('stockfish', 'Stockfish')}: ${move.san}`);
   }
+}
+
+/** The coach note about my last move is what the voice speaks. */
+function speakNote(note, st) {
+  if (!voiceReady() || S.lesson || !st || !note || !note.verdict) return;
+  const moves = st.moves || [];
+  let mine = null;
+  for (let i = moves.length - 1; i >= 0; i -= 1) {
+    if (moves[i].color === st.my_color) { mine = moves[i]; break; }
+  }
+  const flags = (mine && mine.flags) || {};
+  speak(MOTION.ttsIntent({
+    verdict: note.verdict,
+    capture: Boolean(flags.capture),
+    castle: Boolean(flags.castle),
+    promotion: Boolean(flags.promotion),
+    check: Boolean(st.check)
+  }));
 }
 
 /* ── selection and moves ───────────────────────────────────────────────── */
@@ -868,10 +1499,67 @@ function onSquareDown(square, event) {
   if (occupant && occupant[0] === myPieceColor()) beginInteraction(square, event);
 }
 
+/** Keyboard: Enter/Space on the cursor square selects, then confirms a move. */
+function activateCursor() {
+  if (S.pendingPromo) { closePromo(); return; }
+  if (S.reviewActive || !S.st || S.st.over || S.busy) return;
+  const square = S.cursor;
+  const occupant = S.boardMap.get(square);
+  if (!S.selected) {
+    if (occupant && occupant[0] === myPieceColor()) {
+      select(square);
+      announce(squareAriaLabel(square));
+    }
+    return;
+  }
+  if (S.selected === square) { clearSelection(); return; } // second press deselects
+  if (isLegal(S.selected, square)) { attemptMove(S.selected, square); return; }
+  if (canPremove()) { queuePremove(S.selected, square); return; }
+  if (occupant && occupant[0] === myPieceColor()) { select(square); return; }
+  clearSelection();
+}
+
+function onBoardKey(event) {
+  if (S.reviewActive) return; // review navigation owns the arrows then
+  const key = event.key;
+  // The promotion picker lives inside the board wrapper; its buttons must get
+  // Enter/Space as real activations instead of a cursor move on the grid.
+  if (event.target && event.target.closest && event.target.closest('#promo')) return;
+  if (key === 'ArrowLeft' || key === 'ArrowRight'
+    || key === 'ArrowUp' || key === 'ArrowDown') {
+    event.preventDefault();
+    const next = MOTION.cursorSquare(S.cursor, key, S.orientation);
+    if (next) {
+      S.cursor = next;
+      // aria-activedescendant on the grid is what speaks the focused square;
+      // announcing it here too would double-speak it in a screen reader.
+      updateBoardAria();
+    }
+    return;
+  }
+  if (key === 'Enter' || key === ' ' || key === 'Spacebar') {
+    event.preventDefault();
+    activateCursor();
+  }
+}
+
 function beginInteraction(square, event) {
   const wasSelected = S.selected === square;
   select(square);
   startDrag(square, wasSelected, event);
+}
+
+function squareCell(square) {
+  return $('squares').querySelector(`.sq[data-square="${square}"]`);
+}
+
+/** Illegal drop / destination: the piece springs back with a short shake. */
+function snapBack(el) {
+  if (!el) return;
+  el.classList.remove('shake');
+  void el.offsetWidth; // restart the animation on a repeated illegal drop
+  el.classList.add('shake');
+  setTimeout(() => el.classList.remove('shake'), 360);
 }
 
 function startDrag(square, wasSelected, downEvent) {
@@ -880,7 +1568,8 @@ function startDrag(square, wasSelected, downEvent) {
   const drag = {
     el: entry.el, square, wasSelected, moved: false,
     startX: downEvent.clientX, startY: downEvent.clientY,
-    target: null, ghost: null, cancel: null
+    target: null, ghost: null, cancel: null, timer: null,
+    touch: downEvent.pointerType === 'touch'
   };
   S.drag = drag;
 
@@ -888,18 +1577,25 @@ function startDrag(square, wasSelected, downEvent) {
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerup', onUp);
     window.removeEventListener('pointercancel', onCancel);
+    clearTimeout(drag.timer);
+    drag.timer = null;
     if (S.drag === drag) S.drag = null;
     drag.el.classList.remove('dragging');
     $('boardWrap').classList.remove('dragging');
-    for (const cell of $('squares').children) cell.classList.remove('hover');
+    for (const cell of boardCells()) cell.classList.remove('hover', 'origin');
     if (drag.ghost) { drag.ghost.remove(); drag.ghost = null; }
   }
 
   function beginVisual(event) {
+    if (drag.moved) return;
     drag.moved = true;
+    clearTimeout(drag.timer);
+    drag.timer = null;
     clearPremove(); // a new drag cancels a queued premove
     drag.el.classList.add('dragging');
     $('boardWrap').classList.add('dragging');
+    const origin = squareCell(drag.square);
+    if (origin) origin.classList.add('origin');
     drag.ghost = createPiece(drag.square, entry.code);
     drag.ghost.classList.add('ghost');
     updateVisual(event);
@@ -912,7 +1608,7 @@ function startDrag(square, wasSelected, downEvent) {
     const target = MOTION.squareFromPoint(event.clientX, event.clientY, rect, S.orientation);
     if (target !== drag.target) {
       drag.target = target;
-      for (const cell of $('squares').children) {
+      for (const cell of boardCells()) {
         cell.classList.toggle('hover', cell.dataset.square === target);
       }
     }
@@ -937,8 +1633,9 @@ function startDrag(square, wasSelected, downEvent) {
         return;
       }
     }
-    // Illegal drop snaps home immediately (no transition).
+    // Illegal or off-board drop: snap home immediately, then shake in place.
     placeEl(drag.el, drag.square);
+    snapBack(drag.el);
   }
 
   function onMove(event) {
@@ -968,6 +1665,14 @@ function startDrag(square, wasSelected, downEvent) {
   window.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onUp);
   window.addEventListener('pointercancel', onCancel);
+  if (drag.touch) {
+    // Touch: a 120 ms hold starts the drag, so a quick tap stays a tap.
+    drag.timer = setTimeout(() => {
+      if (S.drag === drag && !drag.moved) {
+        beginVisual({ clientX: drag.startX, clientY: drag.startY });
+      }
+    }, MOTION.LONG_PRESS_MS);
+  }
 }
 
 function queuePremove(from, to) {
@@ -1032,6 +1737,8 @@ function openPromo(from, to, color, options = {}) {
   }
   host.appendChild(column);
   host.classList.remove('hidden');
+  const first = column.querySelector('button');
+  if (first) first.focus();
 }
 
 function closePromo() {
@@ -1112,7 +1819,8 @@ async function sendMove(uci) {
   closePromo();
   clearSelection();
   S.premove = null;
-  optimisticMove(uci);
+  // Lessons are validated server-side: never guess the outcome on the board.
+  if (!S.lesson) optimisticMove(uci);
   // The server stops the clock when the move arrives; mirror that at once so
   // the interpolated clock does not over-drain during the engine analysis.
   if (S.st) {
@@ -1124,8 +1832,11 @@ async function sendMove(uci) {
       method: 'POST', body: { gid: S.gid, uci }
     });
     applyState(st);
+    if (st.lesson) showLessonVerdict(st.lesson);
   } catch (error) {
-    playSound('illegal');
+    const data = (error.data && error.data.lesson) || null;
+    if (data) showLessonVerdict(data);
+    else playSound('illegal');
     showToast((error.data && error.data.error) || error.message
       || t('toast_move_failed', 'The move failed.'));
     if (error.data && error.data.state) {
@@ -1355,6 +2066,8 @@ async function openWebGame(gid) {
   }
   S.playedUci = new Set((st.moves || []).map((move) => move.uci));
   S.st = null; // a different game: never tween from the current position
+  S.lesson = null;
+  $('lessonDetail').classList.add('hidden');
   S.orientation = st.my_color === 'black' ? 'black' : 'white';
   buildSquares();
   applyState(st);
@@ -1838,6 +2551,7 @@ async function startGame() {
     history.replaceState(null, '', `#g=${encodeURIComponent(st.gid)}`);
     startPolling();
     tickClocks();
+    speak('game.start');
   } catch (error) {
     showToast((error.data && error.data.error) || error.message
       || t('toast_start_failed', 'The game could not start.'));
@@ -1859,6 +2573,8 @@ async function applyLanguage(lang) {
       updateStatus(S.st);
     }
     if (S.review) renderReview(S.review);
+    renderSettings();
+    loadLessons();
   } catch (error) {
     showToast((error.data && error.data.error)
       || t('toast_lang_failed', 'The language could not be changed.'));
@@ -1905,6 +2621,7 @@ function savePrefs() {
       soundOn: S.soundOn,
       animSpeed: S.animSpeed,
       evalVisible: S.evalVisible,
+      section: S.section,
       setup: S.setup,
       authToken: S.authToken
     }));
@@ -1923,6 +2640,10 @@ function loadPrefs() {
       S.animSpeed = prefs.animSpeed;
     }
     if (typeof prefs.evalVisible === 'boolean') S.evalVisible = prefs.evalVisible;
+    if (typeof prefs.section === 'string'
+      && Object.prototype.hasOwnProperty.call(SECTION_LABEL, prefs.section)) {
+      S.section = prefs.section;
+    }
     if (typeof prefs.authToken === 'string' && prefs.authToken) {
       S.authToken = prefs.authToken;
     }
@@ -1989,6 +2710,45 @@ function wire() {
   $('squares').addEventListener('pointerdown', (event) => {
     const cell = event.target.closest('.sq');
     if (cell) onSquareDown(cell.dataset.square, event);
+  });
+  $('boardWrap').addEventListener('keydown', onBoardKey);
+  $('modeSwitch').addEventListener('click', (event) => {
+    const button = event.target.closest('.mode-btn');
+    if (!button) return;
+    setSection(button.dataset.section);
+  });
+  $('eloChips').addEventListener('click', (event) => {
+    const chip = event.target.closest('.chip');
+    if (!chip) return;
+    const value = chip.dataset.elo === 'off' ? null : Number(chip.dataset.elo);
+    sendSettings({ elo: value });
+  });
+  $('adaptiveToggle').addEventListener('change', () => {
+    sendSettings({ adaptive: $('adaptiveToggle').checked });
+  });
+  $('voiceToggle').addEventListener('change', () => {
+    const on = $('voiceToggle').checked;
+    if (!on) stopSpeech();
+    sendSettings({ voice: on });
+  });
+  $('voiceVolume').addEventListener('input', () => {
+    const volume = clamp(Number($('voiceVolume').value) || 0, 0, 1);
+    S.settings.volume = volume;
+    $('voiceVolumeOut').textContent = volume.toFixed(2);
+    if (S.tts.audio) S.tts.audio.volume = volume;
+  });
+  $('voiceVolume').addEventListener('change', () => {
+    sendSettings({ voice_volume: clamp(Number($('voiceVolume').value) || 0, 0, 1) });
+  });
+  $('lessonList').addEventListener('click', (event) => {
+    const row = event.target.closest('.lesson-row');
+    if (row) openLesson(row.dataset.lesson);
+  });
+  $('lessonHintBtn').addEventListener('click', showLessonHint);
+  $('lessonNextBtn').addEventListener('click', nextLesson);
+  $('lessonBackBtn').addEventListener('click', () => {
+    $('lessonDetail').classList.add('hidden');
+    leaveLesson();
   });
   $('promo').addEventListener('click', (event) => {
     if (event.target === $('promo')) { closePromo(); return; }
@@ -2162,9 +2922,15 @@ function wire() {
   });
 
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && S.pendingPromo) {
-      closePromo();
-      return;
+    if (event.key === 'Escape') {
+      if (S.pendingPromo) { closePromo(); return; }
+      if (S.drag && S.drag.cancel) { S.drag.cancel(); return; }
+      if (S.selected || S.premove) {
+        clearSelection();
+        clearPremove();
+        announce(ui('selection_cleared', 'Výběr zrušen.'));
+        return;
+      }
     }
     if (!S.reviewActive) return;
     if (event.key === 'ArrowLeft') {
@@ -2192,6 +2958,12 @@ async function bootRoute() {
     await openWebGame(match[1]);
     return;
   }
+  const lesson = /(?:^|[#&])lesson=([A-Za-z0-9_-]+)/.exec(location.hash || '');
+  if (lesson) {
+    setSection('lessons');
+    await openLesson(lesson[1]);
+    return;
+  }
   showSetup();
 }
 
@@ -2201,6 +2973,7 @@ async function init() {
   wire();
   renderPosition(START_FEN, { instant: true });
   S.boardMap = fenToMap(START_FEN);
+  updateBoardAria();
   S.clocks = { white: S.setup.base, black: S.setup.base };
   $('soundBtn').textContent = S.soundOn ? '🔊' : '🔇';
   $('soundTheme').value = S.soundTheme;
@@ -2221,8 +2994,10 @@ async function init() {
     S.labels = settings.labels || {};
     S.ui = settings.ui || {};
     S.authRequired = Boolean(settings.auth_required);
+    applySettingsPayload(settings);
     $('langSelect').value = S.lang;
     applyI18n();
+    renderSettings();
   } catch (error) {
     /* an older server without /api/settings: stay Czech */
   }
@@ -2232,6 +3007,9 @@ async function init() {
     await bootRoute();
   }
   await loadThemes();
+  await loadTtsManifest();
+  renderSettings();
+  setSection(S.section);
   if (!S.authRequired || S.authToken) loadGames();
   try {
     const health = await api('api/health');

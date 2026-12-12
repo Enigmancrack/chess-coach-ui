@@ -1,4 +1,5 @@
 """Server-authoritative clock: settlement, increment and flag fall."""
+
 from __future__ import annotations
 
 import threading
@@ -15,8 +16,7 @@ def test_clock_charges_the_side_to_move(fake_engine, manual_clock):
     assert state["clocks"]["black"] == 60
 
 
-def test_increment_is_added_to_the_mover_and_the_bot_clock_drains(fake_engine,
-                                                                 manual_clock):
+def test_increment_is_added_to_the_mover_and_the_bot_clock_drains(fake_engine, manual_clock):
     gate = threading.Event()
     fake_engine.block = gate
     game = Game("increment", fake_engine, base=60, inc=2, now=manual_clock)

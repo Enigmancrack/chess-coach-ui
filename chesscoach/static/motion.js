@@ -32,6 +32,54 @@
     defeat: 'game-end'
   });
 
+  /** Long-press that starts a touch drag, and the mouse drag threshold. */
+  const DRAG_THRESHOLD_PX = 3;
+  const LONG_PRESS_MS = 120;
+
+  /** Coach voice throttles: one clip per 2 s, same intent max every 4 s. */
+  const TTS_MIN_GAP_MS = 2000;
+  const TTS_REPEAT_MS = 4000;
+
+  /** The 17 clip intents shipped in static/tts/manifest.json. */
+  const TTS_INTENTS = Object.freeze([
+    'game.start', 'move.best', 'move.good', 'move.inaccuracy',
+    'move.mistake', 'move.blunder', 'capture.good', 'check',
+    'checkmate.win', 'checkmate.loss', 'draw', 'castle', 'promotion',
+    'lesson.correct', 'lesson.wrong', 'elo.up', 'elo.down'
+  ]);
+
+  /** Review verdicts mapped onto the spoken coach intents. */
+  const VERDICT_INTENT = Object.freeze({
+    brilliant: 'move.best',
+    great: 'move.best',
+    best: 'move.best',
+    good: 'move.good',
+    book: 'move.good',
+    inaccuracy: 'move.inaccuracy',
+    mistake: 'move.mistake',
+    miss: 'move.mistake',
+    blunder: 'move.blunder'
+  });
+
+  /** Piece names for screen readers; coordinates are prefixed by the caller. */
+  const PIECE_COLORS = Object.freeze({
+    cs: Object.freeze({ w: 'bílý', b: 'černý' }),
+    en: Object.freeze({ w: 'white', b: 'black' })
+  });
+  const PIECE_FEMININE = Object.freeze({ cs: Object.freeze({ w: 'bílá', b: 'černá' }) });
+  const PIECE_ROLES = Object.freeze({
+    cs: Object.freeze({
+      p: 'pěšec', n: 'jezdec', b: 'střelec', r: 'věž', q: 'dáma', k: 'král'
+    }),
+    en: Object.freeze({
+      p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king'
+    })
+  });
+  /** Czech roles that are feminine take the -á colour form ("bílá věž"). */
+  const FEMININE_ROLES = Object.freeze(['r', 'q']);
+
+  const EMPTY_SQUARE = Object.freeze({ cs: 'prázdné pole', en: 'empty square' });
+
   function clamp(value, low, high) {
     return Math.max(low, Math.min(high, value));
   }
@@ -270,6 +318,121 @@
     return SOUND_FALLBACK[String(event)] || String(event);
   }
 
+  /* ── coach voice (pure mapping + throttles) ───────────────────────────── */
+
+  /**
+   * Spoken intent for a finished move or lesson step.
+   *
+   * Priority goes from the most specific game event (a lesson verdict, the end
+   * of the game) down to the coach's opinion about the move, so "check" is
+   * never lost behind "good move" and mate is never announced as a check.
+   *
+   * @param {{lessonCorrect?:boolean|null, start?:boolean, over?:boolean,
+   *   result?:string|null, myColor?:string, promotion?:boolean,
+   *   castle?:boolean, capture?:boolean, check?:boolean,
+   *   verdict?:string|null}} event
+   * @returns {string|null} one of TTS_INTENTS
+   */
+  function ttsIntent(event) {
+    const item = event || {};
+    if (item.lessonCorrect === true) return 'lesson.correct';
+    if (item.lessonCorrect === false) return 'lesson.wrong';
+    if (item.start) return 'game.start';
+    if (item.over) {
+      if (item.result === '1/2-1/2' || !item.result) return 'draw';
+      const won = (item.result === '1-0') === (item.myColor !== 'black');
+      return won ? 'checkmate.win' : 'checkmate.loss';
+    }
+    if (item.promotion) return 'promotion';
+    if (item.castle) return 'castle';
+    if (item.check) return 'check';
+    const verdict = VERDICT_INTENT[String(item.verdict || '')] || null;
+    if (item.capture && verdict === 'move.best') return 'capture.good';
+    return verdict;
+  }
+
+  /**
+   * Throttle gate for the coach voice.  `history` is
+   * `{lastAt, intents: {[intent]: timestamp}}`; timestamps are milliseconds.
+   */
+  function shouldSpeak(now, history, intent, options = {}) {
+    if (!intent) return false;
+    const minGap = options.minGap === undefined ? TTS_MIN_GAP_MS : Number(options.minGap);
+    const repeatGap = options.repeatGap === undefined
+      ? TTS_REPEAT_MS : Number(options.repeatGap);
+    const h = history || {};
+    if (typeof h.lastAt === 'number' && now - h.lastAt < minGap) return false;
+    const at = h.intents ? h.intents[intent] : undefined;
+    if (typeof at === 'number' && now - at < repeatGap) return false;
+    return true;
+  }
+
+  /** Clip path from the manifest; null when the intent has no audio. */
+  function pickClip(clips, intent, seed) {
+    if (!clips || typeof clips !== 'object') return null;
+    const list = clips[intent];
+    if (!Array.isArray(list) || !list.length) return null;
+    const index = Math.abs(Math.floor(Number(seed) || 0)) % list.length;
+    return String(list[index]);
+  }
+
+  /* ── accessibility helpers ────────────────────────────────────────────── */
+
+  /** "bílý pěšec" / "bílá věž" / "white pawn" for a wq/br style board code. */
+  function pieceLabel(code, lang) {
+    const key = String(code || '');
+    const language = PIECE_COLORS[lang] ? lang : 'cs';
+    if (key.length < 2) return EMPTY_SQUARE[language];
+    const role = PIECE_ROLES[language][key[1]];
+    if (!role) return EMPTY_SQUARE[language];
+    const feminine = language === 'cs' && FEMININE_ROLES.includes(key[1]);
+    const colors = feminine ? PIECE_FEMININE[language] : PIECE_COLORS[language];
+    const color = colors && colors[key[0]];
+    if (!color) return EMPTY_SQUARE[language];
+    return `${color} ${role}`;
+  }
+
+  /** Full screen-reader label for one square: "e4, bílý pěšec". */
+  function squareLabel(square, code, lang) {
+    return `${String(square || '')}, ${pieceLabel(code, lang)}`;
+  }
+
+  /**
+   * Next cursor square for an arrow key, honouring board orientation.
+   * Returns null at the edge so the caller can keep the old cursor.
+   */
+  function cursorSquare(square, key, orientation) {
+    const text = String(square || '');
+    if (text.length < 2) return null;
+    const fx = FILES.indexOf(text[0]);
+    const ry = 8 - Number(text[1]);
+    if (fx < 0 || !(ry >= 0 && ry < 8)) return null;
+    const flipped = orientation === 'black';
+    const step = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+    const move = {
+      ArrowLeft: step[flipped ? 'right' : 'left'],
+      ArrowRight: step[flipped ? 'left' : 'right'],
+      ArrowUp: step[flipped ? 'down' : 'up'],
+      ArrowDown: step[flipped ? 'up' : 'down']
+    }[String(key)];
+    if (!move) return null;
+    const nextFx = fx + move[0];
+    const nextRy = ry + move[1];
+    if (!(nextFx >= 0 && nextFx < 8 && nextRy >= 0 && nextRy < 8)) return null;
+    return squareAtGrid(nextFx, nextRy, 'white');
+  }
+
+  /** prefers-reduced-motion, safe outside a browser (node tests). */
+  function reducedMotion() {
+    try {
+      const root = typeof globalThis !== 'undefined' ? globalThis : null;
+      if (!root || typeof root.matchMedia !== 'function') return false;
+      return Boolean(root.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (error) {
+      return false;
+    }
+  }
+
   /**
    * UCI to send for a queued premove, or null when it must never leave the
    * browser: the piece has to still be there, the target has to be legal in
@@ -302,6 +465,12 @@
     ARROW_HEAD_CLEARANCE,
     ARROW_DEST_SHIFT,
     SOUND_FALLBACK,
+    DRAG_THRESHOLD_PX,
+    LONG_PRESS_MS,
+    TTS_MIN_GAP_MS,
+    TTS_REPEAT_MS,
+    TTS_INTENTS,
+    VERDICT_INTENT,
     clamp,
     easeInOutCubic,
     animationMs,
@@ -317,6 +486,13 @@
     arrowGeometry,
     soundForMove,
     soundFallback,
-    premoveUci
+    premoveUci,
+    ttsIntent,
+    shouldSpeak,
+    pickClip,
+    pieceLabel,
+    squareLabel,
+    cursorSquare,
+    reducedMotion
   };
 }));

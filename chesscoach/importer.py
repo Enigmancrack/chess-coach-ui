@@ -17,14 +17,16 @@ before it cannot be replayed, so the game simply starts where the journal does.
 Nothing here writes outside ``COACH_DATA_DIR/imports``; reads from the bot's
 directories are read-only.
 """
+
 from __future__ import annotations
 
 import hashlib
 import json
 import os
 import time
+from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import Any, Iterable, Sequence
+from typing import Any
 
 import chess
 
@@ -43,6 +45,7 @@ class ImportRejected(ValueError):
 
 
 # ── locations (read at call time so tests can point them at a tmp dir) ──────
+
 
 def journal_dir() -> Path:
     return Path(os.environ.get(JOURNAL_DIR_ENV) or Path.home() / ".chess_bot_journals")
@@ -81,8 +84,7 @@ def resolve_source(raw: str | Path) -> Path:
         if resolved == root or root in resolved.parents:
             break
     else:
-        raise ImportRejected(
-            "cesta musí ležet v ~/.chess_bot_journals nebo ~/.chess_coach_games")
+        raise ImportRejected("cesta musí ležet v ~/.chess_bot_journals nebo ~/.chess_coach_games")
     if resolved.suffix.lower() not in SOURCE_SUFFIXES:
         raise ImportRejected("podporované jsou jen .json a .jsonl")
     if not resolved.is_file():
@@ -91,6 +93,7 @@ def resolve_source(raw: str | Path) -> Path:
 
 
 # ── small readers ──────────────────────────────────────────────────────────
+
 
 def _int(value: Any) -> int | None:
     if isinstance(value, bool):
@@ -112,8 +115,7 @@ def _eval_of(event: dict[str, Any]) -> int | None:
     return None
 
 
-def _color_of(event_type: str, event: dict[str, Any],
-              my_color: str | None) -> str | None:
+def _color_of(event_type: str, event: dict[str, Any], my_color: str | None) -> str | None:
     if event_type == "our_move":
         return my_color
     if event_type == "opp_move":
@@ -144,8 +146,9 @@ def _move_of(board: chess.Board, event: dict[str, Any]) -> chess.Move | None:
     return None
 
 
-def _resync(event: dict[str, Any], move: chess.Move | None,
-            board: chess.Board) -> tuple[chess.Board, chess.Move] | None:
+def _resync(
+    event: dict[str, Any], move: chess.Move | None, board: chess.Board
+) -> tuple[chess.Board, chess.Move] | None:
     """A journal that starts mid-game carries the position in ``fen``.
 
     Returns the anchor board and the move read from it, or None when the event
@@ -161,8 +164,9 @@ def _resync(event: dict[str, Any], move: chess.Move | None,
         return None
     if not candidate.is_valid() or candidate.fen() == board.fen():
         return None
-    anchored = move if move is not None and move in candidate.legal_moves \
-        else _move_of(candidate, event)
+    anchored = (
+        move if move is not None and move in candidate.legal_moves else _move_of(candidate, event)
+    )
     if anchored is None:
         return None
     return candidate, anchored
@@ -174,12 +178,10 @@ def _result_from_label(label: Any, my_color: str | None) -> str | None:
         return text
     if text in ("draw", "drawn", "remiza", "remíza"):
         return "1/2-1/2"
-    if text in ("win", "won", "vyhra", "výhra"):
-        if my_color in ("white", "black"):
-            return "1-0" if my_color == "white" else "0-1"
-    if text in ("loss", "lost", "prohra"):
-        if my_color in ("white", "black"):
-            return "0-1" if my_color == "white" else "1-0"
+    if text in ("win", "won", "vyhra", "výhra") and my_color in ("white", "black"):
+        return "1-0" if my_color == "white" else "0-1"
+    if text in ("loss", "lost", "prohra") and my_color in ("white", "black"):
+        return "0-1" if my_color == "white" else "1-0"
     return None
 
 
@@ -197,8 +199,7 @@ def _stamp(epoch: Any, path: Path) -> str:
         except (OverflowError, OSError, ValueError):
             pass
     try:
-        return time.strftime("%Y-%m-%d %H:%M",
-                             time.localtime(path.stat().st_mtime))
+        return time.strftime("%Y-%m-%d %H:%M", time.localtime(path.stat().st_mtime))
     except OSError:
         return time.strftime("%Y-%m-%d %H:%M")
 
@@ -209,6 +210,7 @@ def _source_id(resolved: Path) -> str:
 
 
 # ── journal parsing ────────────────────────────────────────────────────────
+
 
 def parse_journal(path: str | Path) -> dict[str, Any]:
     """Turn a JSONL journal into an import record; never raises on bad input."""
@@ -296,17 +298,20 @@ def parse_journal(path: str | Path) -> dict[str, Any]:
                 resets += 1
             before = board.copy()
             side = _color_of(kind, event, my_color) or (
-                "white" if before.turn == chess.WHITE else "black")
+                "white" if before.turn == chess.WHITE else "black"
+            )
             san = before.san(move)
             flags = rules.move_flags(before, move)
             board.push(move)
-            moves.append({
-                "ply": len(moves) + 1,
-                "san": san,
-                "uci": move.uci(),
-                "color": side,
-                "flags": flags,
-            })
+            moves.append(
+                {
+                    "ply": len(moves) + 1,
+                    "san": san,
+                    "uci": move.uci(),
+                    "color": side,
+                    "flags": flags,
+                }
+            )
             sample = _eval_of(event)
             if side == my_color and sample is not None and prev_eval is not None:
                 # The bot samples its evaluation before its own move, so an
@@ -329,8 +334,8 @@ def parse_journal(path: str | Path) -> dict[str, Any]:
             continue
         if kind == "game_end":
             end_result = _result_from_label(
-                event.get("pgn_result"), my_color) or _result_from_label(
-                event.get("result"), my_color)
+                event.get("pgn_result"), my_color
+            ) or _result_from_label(event.get("result"), my_color)
             termination = str(event.get("termination") or "")[:24]
             final_eval = _int(event.get("final_eval_cp"))
             continue
@@ -372,9 +377,15 @@ def parse_journal(path: str | Path) -> dict[str, Any]:
         "opponent_rating": opponent_rating,
         "time_control": time_control or "-",
         "result": result,
-        "result_label": ("win" if result == ("1-0" if my_color == "white" else "0-1")
-                         else "loss" if result in ("1-0", "0-1")
-                         else "draw" if result == "1/2-1/2" else "*"),
+        "result_label": (
+            "win"
+            if result == ("1-0" if my_color == "white" else "0-1")
+            else "loss"
+            if result in ("1-0", "0-1")
+            else "draw"
+            if result == "1/2-1/2"
+            else "*"
+        ),
         "termination": termination,
         "start_fen": start_fen,
         "moves": moves,
@@ -430,9 +441,13 @@ def with_report(record: dict[str, Any]) -> dict[str, Any]:
             missing += 1
         filled.append(last)
     evals = [filled[0], *filled]
-    report = review.report_from_evals(record["start_fen"], record["ucis"],
-                                      player_color, evals,
-                                      pair_sampled=bool(record.get("pair_sampled")))
+    report = review.report_from_evals(
+        record["start_fen"],
+        record["ucis"],
+        player_color,
+        evals,
+        pair_sampled=bool(record.get("pair_sampled")),
+    )
     report["eval_source"] = "journal"
     report["player"] = record.get("player") or "bot"
     report["result"] = record.get("result") or "*"
@@ -447,6 +462,7 @@ def with_report(record: dict[str, Any]) -> dict[str, Any]:
 
 
 # ── game-JSON parsing ──────────────────────────────────────────────────────
+
 
 def _ucis_from(data: dict[str, Any], start_fen: str) -> list[str]:
     raw: Sequence[Any] = ()
@@ -496,19 +512,20 @@ def parse_game_json(path: str | Path) -> dict[str, Any]:
         move = chess.Move.from_uci(raw)
         before = board.copy()
         flags = rules.move_flags(before, move)
-        moves.append({
-            "ply": index + 1,
-            "san": before.san(move),
-            "uci": raw,
-            "color": "white" if before.turn == chess.WHITE else "black",
-            "flags": flags,
-        })
+        moves.append(
+            {
+                "ply": index + 1,
+                "san": before.san(move),
+                "uci": raw,
+                "color": "white" if before.turn == chess.WHITE else "black",
+                "flags": flags,
+            }
+        )
         board.push(move)
     sans = [move["san"] for move in moves]
 
     stored_raw = data.get("review")
-    stored: dict[str, Any] | None = (dict(stored_raw)
-                                     if isinstance(stored_raw, dict) else None)
+    stored: dict[str, Any] | None = dict(stored_raw) if isinstance(stored_raw, dict) else None
     color = str(data.get("color") or "").lower()
     if color not in ("white", "black"):
         color = str(data.get("my_color") or "").lower()
@@ -529,8 +546,7 @@ def parse_game_json(path: str | Path) -> dict[str, Any]:
         "opponent": str(data.get("opponent") or "")[:64],
         "opponent_rating": _int(data.get("opponent_rating")),
         "time_control": time_control[:20],
-        "result": _result_from_label(data.get("result"), color)
-        or _result_from_board(board),
+        "result": _result_from_label(data.get("result"), color) or _result_from_board(board),
         "result_label": str(data.get("result") or "*")[:16],
         "termination": "",
         "start_fen": start_fen,
@@ -539,14 +555,22 @@ def parse_game_json(path: str | Path) -> dict[str, Any]:
         "sans": sans,
         "evals_ours": None,
         "date": str(data.get("when") or _stamp(None, resolved))[:16],
-        "parse": {"lines": 1, "bad_lines": 0, "ignored": 0, "skipped": 0,
-                  "resets": 0, "truncated": False},
+        "parse": {
+            "lines": 1,
+            "bad_lines": 0,
+            "ignored": 0,
+            "skipped": 0,
+            "resets": 0,
+            "truncated": False,
+        },
     }
     report: dict[str, Any] | None = None
-    if (stored is not None
-            and isinstance(stored.get("plies"), list)
-            and isinstance(stored.get("evals"), list)
-            and "accuracy" in stored):
+    if (
+        stored is not None
+        and isinstance(stored.get("plies"), list)
+        and isinstance(stored.get("evals"), list)
+        and "accuracy" in stored
+    ):
         report = dict(stored)
     if report is not None:
         report.setdefault("player", record["player"])
@@ -568,6 +592,7 @@ def parse_game_json(path: str | Path) -> dict[str, Any]:
 
 
 # ── entry points ───────────────────────────────────────────────────────────
+
 
 def parse(path: str | Path) -> dict[str, Any]:
     """Parse a journal or a game JSON; the suffix decides."""
@@ -646,6 +671,5 @@ def list_games() -> list[dict[str, Any]]:
             continue
         if isinstance(data, dict) and data.get("id"):
             rows.append(summary(data))
-    rows.sort(key=lambda row: (row.get("date") or "", row.get("imported_at") or ""),
-              reverse=True)
+    rows.sort(key=lambda row: (row.get("date") or "", row.get("imported_at") or ""), reverse=True)
     return rows

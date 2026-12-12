@@ -1,0 +1,75 @@
+{
+  "voice": "cs-CZ-AntoninNeural",
+  "lang": "cs",
+  "generated": "2026-12-12",
+  "clips": {
+    "game.start": [
+      "tts/cs/game-start-1.mp3",
+      "tts/cs/game-start-2.mp3"
+    ],
+    "move.best": [
+      "tts/cs/move-best-1.mp3",
+      "tts/cs/move-best-2.mp3"
+    ],
+    "move.good": [
+      "tts/cs/move-good-1.mp3",
+      "tts/cs/move-good-2.mp3"
+    ],
+    "move.inaccuracy": [
+      "tts/cs/move-inaccuracy-1.mp3",
+      "tts/cs/move-inaccuracy-2.mp3"
+    ],
+    "move.mistake": [
+      "tts/cs/move-mistake-1.mp3",
+      "tts/cs/move-mistake-2.mp3"
+    ],
+    "move.blunder": [
+      "tts/cs/move-blunder-1.mp3",
+      "tts/cs/move-blunder-2.mp3"
+    ],
+    "capture.good": [
+      "tts/cs/capture-good-1.mp3",
+      "tts/cs/capture-good-2.mp3"
+    ],
+    "check": [
+      "tts/cs/check-1.mp3",
+      "tts/cs/check-2.mp3"
+    ],
+    "checkmate.win": [
+      "tts/cs/checkmate-win-1.mp3",
+      "tts/cs/checkmate-win-2.mp3"
+    ],
+    "checkmate.loss": [
+      "tts/cs/checkmate-loss-1.mp3",
+      "tts/cs/checkmate-loss-2.mp3"
+    ],
+    "draw": [
+      "tts/cs/draw-1.mp3",
+      "tts/cs/draw-2.mp3"
+    ],
+    "castle": [
+      "tts/cs/castle-1.mp3",
+      "tts/cs/castle-2.mp3"
+    ],
+    "promotion": [
+      "tts/cs/promotion-1.mp3",
+      "tts/cs/promotion-2.mp3"
+    ],
+    "lesson.correct": [
+      "tts/cs/lesson-correct-1.mp3",
+      "tts/cs/lesson-correct-2.mp3"
+    ],
+    "lesson.wrong": [
+      "tts/cs/lesson-wrong-1.mp3",
+      "tts/cs/lesson-wrong-2.mp3"
+    ],
+    "elo.up": [
+      "tts/cs/elo-up-1.mp3",
+      "tts/cs/elo-up-2.mp3"
+    ],
+    "elo.down": [
+      "tts/cs/elo-down-1.mp3",
+      "tts/cs/elo-down-2.mp3"
+    ]
+  }
+}

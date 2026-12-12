@@ -1,4 +1,5 @@
 """Android entry point called from MainActivity through Chaquopy."""
+
 from __future__ import annotations
 
 import os

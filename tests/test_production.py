@@ -1,4 +1,5 @@
 """Production seams: resumable web games, token auth, PWA assets."""
+
 from __future__ import annotations
 
 import json
@@ -8,8 +9,8 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+import chesscoach
 import pytest
-
 from chesscoach import i18n, server
 from chesscoach.storage import JsonStore, WebGameStore
 
@@ -51,10 +52,18 @@ def call(base, path, body=None, headers=None):
 
 def test_web_game_survives_restart(live_server):
     base, srv, store = live_server
-    status, game = call(base, "/api/new", {
-        "color": "white", "base": 300, "inc": 0, "level": 4,
-        "mode": "training", "player": "tester",
-    })
+    status, game = call(
+        base,
+        "/api/new",
+        {
+            "color": "white",
+            "base": 300,
+            "inc": 0,
+            "level": 4,
+            "mode": "training",
+            "player": "tester",
+        },
+    )
     assert status == 200
     gid = game["gid"]
     assert (store.directory / f"{gid}.json").is_file()
@@ -76,7 +85,7 @@ def test_settings_expose_ui_catalog(live_server):
     base, _, _ = live_server
     status, data = call(base, "/api/settings")
     assert status == 200
-    assert data["version"] == "1.0.0"
+    assert data["version"] == chesscoach.__version__
     assert set(data["ui"]) == set(i18n.ui_labels("cs"))
     assert data["ui"]["play"] == "Hrát"
     assert data["plurals"]

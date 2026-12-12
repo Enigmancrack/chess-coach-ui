@@ -1,4 +1,5 @@
 """Takeback removes the player's move and the reply that followed it."""
+
 from __future__ import annotations
 
 import threading

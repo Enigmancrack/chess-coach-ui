@@ -2,7 +2,7 @@
 
 [English](README.md) · **Čeština** · [Deutsch](README.de.md) · [Español](README.es.md)
 
-> Kanonická dokumentace pro 1.0.0 je [README.md](README.md); tento překlad popisuje základní instalaci a ovládání.
+> Kanonická dokumentace pro 1.1.0 je [README.md](README.md); tento překlad popisuje základní instalaci a ovládání.
 
 Lokální šachovnice, trenér a poherní review ve stylu chess.com nad
 Stockfishem. Vše běží na `127.0.0.1`: žádný účet, žádný cloud, žádný síťový
@@ -15,10 +15,14 @@ bez přehrávání přes engine.
 
 | Funkce | Co dělá |
 |---|---|
-| Deska a ovládání | drag & drop i klik–klik, včetně braní kliknutím na soupeřovu figuru; přepnutí výběru kliknutím na jinou vlastní figuru; proměna vždy otevře výběr Q/R/B/N; nelegální UCI se nikdy neodešle |
-| Stav desky | výběr, tečky legálních tahů, kroužky braní, žlutě poslední tah obou stran, červený král v šachu, animace tahu 200 ms, během partie se deska nepřekresluje celá |
+| Lekce | 24 interaktivních lekcí od nuly (deska, každá figura, šach, mat jedním tahem, rošáda, en passant, proměna, pat, vidličky, vazby, odtažené útoky, základy zahájení, koncovka král+pěšec, typické chyby) a zkouška z pěti pozic; každá má úlohu na desce, nápovědu, vysvětlení a postup uložený v `~/.chess_coach_games/lessons.json` |
+| Hlas kouče | 34 předpřipravených českých klipů (`cs-CZ-AntoninNeural`) pro 17 záměrů, promluví po tahu v practice partii a u otevřené lekce; přepínač a hlasitost v nastavení, za běhu se nic nesyntetizuje ani nestahuje |
+| ELO presety | 800 / 1000 / 1200 / 1500 / 1800 / 2100 nebo vypnuto; `UCI_Elo` od 1320, pod tím Skill Level 0–4; adaptivní režim posune rating po partii (výhra +60, remíza +30, prohra −40, rozsah 800–2100) |
+| Deska a ovládání | drag & drop i klik–klik, braní kliknutím na soupeřovu figuru, přepnutí výběru, výběr Q/R/B/N při proměně, snap-back se zatřesením při nelegálním položení, druhé kliknutí zruší výběr, drag ghost a kroužek původu, touch drag s long-press 120 ms, `Esc` zruší výběr i premove; nelegální UCI se nikdy neodešle |
+| Klávesnice a přístupnost | šipky pohybují kurzorem po desce, `Enter`/`Space` vybírá a potvrzuje cíl, takže celou partii jde odehrát bez myši; `role="grid"` s `aria-label` u každého pole, `aria-live` hlášení, focus ring, skip link a respektovaný `prefers-reduced-motion` |
+| Stav desky | tečky legálních tahů, kroužky braní, žlutě poslední tah obou stran, červený král v šachu, animace tahu 200 ms, během partie se deska nepřekresluje celá |
 | Témata | 9 desek, 8 sad figur, 2 zvuková témata (`default`, `beat`), zvuky pro tah, braní, rošádu, šach, proměnu, start/konec, deset sekund a ilegální tah |
-| Režimy | `training` (živé odznaky a rady), `sharp` (žádné rady do konce partie), `analysis` (eval vždy viditelný) a read-only `import` |
+| Režimy | **Hrát** (volná hra), **Trénink** (lekce), **Practice** (partie s botem a hlasem); chipy kouče zůstávají `training`/`sharp`/`analysis` a read-only `import` |
 | Hodiny | server-authoritative pro obě strany: čas se odečítá tomu, kdo je na tahu (i Stockfishe, dokud přemýšlí), po tahu se přičte increment, detekuje se pád vlajky a výsledek |
 | Živý trenér | okamžitý odznak (brilliant / great / best / good / book / inaccuracy / mistake / blunder / miss) a jedna věta, co bylo lepší a o kolik centipawnů |
 | Review | přesnost, počty kategorií, průměrná ztráta, nejhorší momenty s nejlepší alternativou, canvas eval graf, šipky nejlepší/sehraný tah, ovládání klávesnicí, export PGN |
@@ -51,10 +55,27 @@ COACH_STOCKFISH=/cesta/stockfish .venv/bin/python -m chesscoach.server
 Kontroly:
 
 ```bash
-.venv/bin/python -m pytest -q
+.venv/bin/python -m pytest -q           # 191 testů, fake engine
 node --check chesscoach/static/app.js
 node --check chesscoach/static/motion.js
-.venv/bin/python tests/e2e_api.py     # celý API průchod, potřebuje Stockfish (~15 s)
+node --check chesscoach/static/sw.js
+.venv/bin/python tests/e2e_api.py       # celý API průchod, potřebuje Stockfish (~15 s)
+.venv/bin/ruff check chesscoach tests tools
+.venv/bin/mypy chesscoach
+```
+
+`pre-commit install` (po `pip install -e ".[dev]"`) spustí před commitem ruff,
+ruff-format a `node --check` na třech browser skriptech.
+
+Hlas kouče: klipy v `chesscoach/static/tts/cs/` jsou build artefakt v repu,
+aplikace jen čte `tts/manifest.json` a přehrává uvedené soubory. Přegenerování
+na build stroji (potřebuje `edge-tts`, `ffmpeg`, `ffprobe`):
+
+```bash
+python3 -m pip install edge-tts
+python3 tools/gen_tts.py             # doplní chybějící klipy
+python3 tools/gen_tts.py --force     # přerenderuje vše
+python3 tools/gen_tts.py --dry-run   # vypíše plán, nic nezapíše
 ```
 
 Terminálový trenér:
@@ -91,7 +112,9 @@ loopback.
 | `chesscoach/game.py` | jedna partie: deska, hodiny, bot, takeback, review worker, pohled na importovanou partii |
 | `rules.py` | legalita, normalizace UCI, flagy tahů, materiál, detekce oběti |
 | `clock.py` | serverové hodiny s injektovatelným časem pro testy |
-| `engine.py` | adaptér na Stockfish (`analyse`, `play`, úrovně 4–16) |
+| `engine.py` | adaptér na Stockfish (`analyse`, `play`, úrovně 4–16, ELO presety přes `UCI_Elo`/Skill Level) |
+| `lessons.py` | data-only kurz 24 lekcí: FEN, přijímané UCI tahy, vynucená odpověď, klíče nápovědy/vysvětlení, koncepty |
+| `chesscoach/static/tts/` | předrenderované české klipy kouče + `manifest.json` (záměr → soubory, hlas, rozpočet) |
 | `review.py` | klasifikace, accuracy, analýza celé partie, PGN, profil hráče |
 | `importer.py` | parsování deníků a uložených partií, ukotvení v průběhu hry, reuse uložených evaluací |
 | `chesscoach/coach.py` | terminálový klient |
@@ -99,17 +122,21 @@ loopback.
 | `chesscoach/storage.py` | JSON úložiště partií (seam pro pozdější SQLite) |
 | `chesscoach/static/` | `index.html`, `style.css`, `app.js`, `motion.js`, vendornuté assety |
 
-API: `GET /api/health|themes|settings|state|review|pgn|games`,
-`POST /api/new|move|takeback|resign|review|import|settings`. Chyby jsou JSON se
-statusem 400/404/409. `state` vrací FEN, tahy, legální cíle (jen když je na tahu
-člověk), hodiny, výsledek, eval a poznámku trenéra.
+API: `GET /api/health|themes|settings|state|review|pgn|games|lessons|lessons/<id>`,
+`POST /api/new|move|takeback|resign|review|import|settings|lesson|lesson/hint|delete`.
+Chyby jsou JSON se statusem 400/404/409. `state` vrací FEN, tahy, legální cíle
+(jen když je na tahu člověk), hodiny, výsledek, eval a poznámku trenéra.
+`settings` nese `elo`, `elo_presets`, `elo_effective`, `adaptive`, `voice`
+a `voice_volume`; `lessons` vrací kurz i s postupem.
 
 ## Ověření
 
 | Kontrola | Výsledek |
 |---|---|
-| `python3 -m pytest -q` | **96 prošlo** |
-| `node --check chesscoach/static/app.js`, `chesscoach/static/motion.js` | oba čisté |
+| `python3 -m pytest -q` | **191 prošlo** |
+| `node --check chesscoach/static/app.js`, `motion.js`, `sw.js` | všechny tři čisté |
+| `ruff check chesscoach tests tools` | bez nálezů |
+| `mypy chesscoach` | bez chyb |
 | `python3 tests/e2e_api.py` | projde end to end proti skutečnému Stockfishi |
 
 E2E běh projde health, témata (9 desek, 8 sad figur, zvuky `beat`/`default`),
@@ -120,12 +147,13 @@ ztráta 32,0 cp), PGN a rezignaci.
 
 ## Omezení
 
-- **Hry z webu se neukládají.** Server drží nejvýš 40 partií v paměti; na disk
-  zapisuje jen terminálový trenér a importer.
+- **Webové partie se ukládají jen jako snapshot.** Server drží nejvýš 40 partií
+  v paměti a každou ukládá do `~/.chess_coach_games/web/<gid>.json`; reload nebo
+  restart serveru partii obnoví.
 - **Jeden proces Stockfishe za zámkem.** Review a tah bota se serializují;
   dlouhý review zdrží další odpověď bota.
-- **Žádná adaptace na soupeře z importovaných dat, žádné drilly ani spaced
-  repetition.** V `data/` je pro ně seam, ale implementované nejsou.
+- **Adaptivní ELO se učí jen z dohraných partií, ne z importovaných dat.**
+  Spaced repetition ani drilly nad rámem lekcí nejsou.
 - **Vizuál je ověřený jen syntakticky a přes API.** V prostředí buildu neběžel
   prohlížeč, takže rozměry na malých displejích a přesné barvy nejsou
   zkontrolované.
@@ -134,7 +162,7 @@ ztráta 32,0 cp), PGN a rezignaci.
 
 ## Licence
 
-Repo neobsahuje soubor `LICENSE`. `python-chess` a Stockfish jsou
+Kód je **GPL-3.0-or-later** (`LICENSE`). `python-chess` a Stockfish jsou
 GPL-3.0-or-later, takže distribuovaný bundle, který je obsahuje, spadá pod
 GPLv3. Vendornutý chess.com artwork a zvuky nemají licenci k redistribuci
 a jsou určené jen pro osobní lokální použití.

@@ -2,7 +2,7 @@
 
 [English](README.md) · [Čeština](README.cs.md) · **Deutsch** · [Español](README.es.md)
 
-> Die kanonische Dokumentation für 1.0.0 ist [README.md](README.md); diese Übersetzung beschreibt Installation und Bedienung.
+> Die kanonische Dokumentation für 1.1.0 ist [README.md](README.md); diese Übersetzung beschreibt Installation und Bedienung.
 
 Lokales Schachbrett, Trainer und Partienachbesprechung im Stil von chess.com,
 angetrieben von Stockfish. Alles läuft auf `127.0.0.1`: kein Konto, keine Cloud,
@@ -15,10 +15,14 @@ gespeicherten Bewertungen des Bots, ohne sie durch eine Engine zu schicken.
 
 | Funktion | Was sie tut |
 |---|---|
-| Brett und Bedienung | Drag & Drop und Klick–Klick, auch Schlagen per Klick auf die gegnerische Figur; Auswahlwechsel per Klick auf eine eigene Figur; Umwandlung öffnet immer die Auswahl D/T/L/S; illegales UCI wird nie gesendet |
-| Brettzustand | Auswahl, Punkte für legale Züge, Ringe für Schlagzüge, letzter Zug beider Seiten gelb, roter König bei Schach, 200-ms-Zuganimation, kein vollständiges Neuzeichnen während der Partie |
+| Lektionen | 24 interaktive Lektionen von null (Brett, jede Figur, Schach, Matt in einem Zug, Rochade, en passant, Umwandlung, Patt, Gabeln, Fesselungen, Abzugsschach, Eröffnungsgrundlagen, Bauernendspiel, typische Fehler) plus eine Prüfung mit fünf Aufgaben; jede mit Brettaufgabe, Hinweis, Erklärung und Fortschritt in `~/.chess_coach_games/lessons.json` |
+| Trainerstimme | 34 vorgerenderte tschechische Clips (`cs-CZ-AntoninNeural`) für 17 Absichten, gesprochen nach einem Zug in der Practice-Partie und bei offener Lektion; Schalter und Lautstärke in den Einstellungen, zur Laufzeit wird nichts synthetisiert oder geladen |
+| ELO-Presets | 800 / 1000 / 1200 / 1500 / 1800 / 2100 oder aus; `UCI_Elo` ab 1320, darunter Skill Level 0–4; der adaptive Modus verschiebt die Wertung nach jeder Partie (Sieg +60, Remis +30, Niederlage −40, Bereich 800–2100) |
+| Brett und Bedienung | Drag & Drop und Klick–Klick, Schlagen per Klick auf die gegnerische Figur, Auswahlwechsel, Umwandlungswahl D/T/L/S, Zurückschnappen mit Rütteln bei illegalem Ablegen, zweiter Klick hebt die Auswahl auf, Drag-Ghost und Ursprungsring, Touch-Drag mit 120 ms Long-Press, `Esc` bricht Auswahl und Premove ab; illegales UCI wird nie gesendet |
+| Tastatur und Barrierefreiheit | Pfeiltasten bewegen den Brettcursor, `Enter`/`Space` wählen und bestätigen, sodass eine ganze Partie ohne Maus spielbar ist; `role="grid"` mit `aria-label` je Feld, `aria-live`-Ansagen, Fokusringe, Skip-Link und respektiertes `prefers-reduced-motion` |
+| Brettzustand | Punkte für legale Züge, Ringe für Schlagzüge, letzter Zug beider Seiten gelb, roter König bei Schach, 200-ms-Zuganimation, kein vollständiges Neuzeichnen während der Partie |
 | Themes | 9 Bretter, 8 Figurensätze, 2 Klangthemen (`default`, `beat`), Klänge für Zug, Schlagen, Rochade, Schach, Umwandlung, Start/Ende, zehn Sekunden und illegalen Zug |
-| Modi | `training` (live Abzeichen und Hinweise), `sharp` (keine Hinweise bis zum Partieende), `analysis` (Bewertung immer sichtbar) sowie `import` nur zum Lesen |
+| Modi | **Hrát** (freies Spiel), **Trénink** (Lektionen), **Practice** (Botpartie mit Stimme); die Trainer-Chips bleiben `training`/`sharp`/`analysis`, dazu `import` nur zum Lesen |
 | Uhr | serverseitig autoritativ für beide Seiten: die Zeit der Seite am Zug läuft ab (auch die von Stockfish, solange es rechnet), Inkrement nach dem Zug, Flaggenfall und Ergebnis |
 | Live-Trainer | sofortiges Abzeichen (brilliant / great / best / good / book / inaccuracy / mistake / blunder / miss) und ein Satz dazu, was besser war und um wie viele Centipawns |
 | Nachbesprechung | Genauigkeit, Kategoriezahlen, durchschnittlicher Verlust, schlechteste Momente mit der besten Alternative, Eval-Grafik auf Canvas, Pfeile für besten/gespielten Zug, Tastatursteuerung, PGN-Export |
@@ -51,10 +55,28 @@ COACH_STOCKFISH=/pfad/zu/stockfish .venv/bin/python -m chesscoach.server
 Prüfungen:
 
 ```bash
-.venv/bin/python -m pytest -q
+.venv/bin/python -m pytest -q           # 191 Tests, Fake-Engine
 node --check chesscoach/static/app.js
 node --check chesscoach/static/motion.js
-.venv/bin/python tests/e2e_api.py     # kompletter API-Durchlauf, braucht Stockfish (~15 s)
+node --check chesscoach/static/sw.js
+.venv/bin/python tests/e2e_api.py       # kompletter API-Durchlauf, braucht Stockfish (~15 s)
+.venv/bin/ruff check chesscoach tests tools
+.venv/bin/mypy chesscoach
+```
+
+`pre-commit install` (nach `pip install -e ".[dev]"`) führt vor jedem Commit
+ruff, ruff-format und `node --check` für die drei Browser-Skripte aus.
+
+Trainerstimme: die Clips in `chesscoach/static/tts/cs/` sind Build-Artefakte im
+Repo, die App liest nur `tts/manifest.json` und spielt die dort gelisteten
+Dateien. Neu erzeugen auf dem Build-Rechner (braucht `edge-tts`, `ffmpeg`,
+`ffprobe`):
+
+```bash
+python3 -m pip install edge-tts
+python3 tools/gen_tts.py             # fehlende Clips ergänzen
+python3 tools/gen_tts.py --force     # alles neu rendern
+python3 tools/gen_tts.py --dry-run   # Plan ausgeben, nichts schreiben
 ```
 
 Terminal-Trainer:
@@ -91,7 +113,9 @@ Authentifizierung, weil alles nur über Loopback läuft.
 | `chesscoach/game.py` | eine Partie: Brett, Uhr, Bot, Takeback, Review-Worker, Ansicht einer importierten Partie |
 | `rules.py` | Legalität, UCI-Normalisierung, Zugflags, Material, Erkennung von Opfern |
 | `clock.py` | Serveruhr mit injizierbarer Zeit für Tests |
-| `engine.py` | Stockfish-Adapter (`analyse`, `play`, Stufen 4–16) |
+| `engine.py` | Stockfish-Adapter (`analyse`, `play`, Stufen 4–16, ELO-Presets über `UCI_Elo`/Skill Level) |
+| `lessons.py` | reines Datenmodul mit 24 Lektionen: FEN, akzeptierte UCI-Züge, erzwungene Antwort, Hinweis-/Erklärungsschlüssel, Konzept-Tags |
+| `chesscoach/static/tts/` | vorgerenderte tschechische Trainer-Clips + `manifest.json` (Absicht → Dateien, Stimme, Budget) |
 | `review.py` | Klassifikation, Genauigkeit, Analyse der ganzen Partie, PGN, Spielerprofil |
 | `importer.py` | Parsen von Journalen und gespeicherten Partien, Verankerung mitten in der Partie, Wiederverwendung gespeicherter Bewertungen |
 | `chesscoach/coach.py` | Terminal-Client |
@@ -99,17 +123,22 @@ Authentifizierung, weil alles nur über Loopback läuft.
 | `chesscoach/storage.py` | JSON-Spielspeicher (Nahtstelle für ein späteres SQLite) |
 | `chesscoach/static/` | `index.html`, `style.css`, `app.js`, `motion.js`, eingebundene Assets |
 
-API: `GET /api/health|themes|settings|state|review|pgn|games`,
-`POST /api/new|move|takeback|resign|review|import|settings`. Fehler sind JSON mit
-Status 400/404/409. `state` liefert FEN, Züge, legale Ziele (nur wenn der Mensch
-am Zug ist), Uhren, Ergebnis, Bewertung und den Trainerhinweis.
+API: `GET /api/health|themes|settings|state|review|pgn|games|lessons|lessons/<id>`,
+`POST /api/new|move|takeback|resign|review|import|settings|lesson|lesson/hint|delete`.
+Fehler sind JSON mit Status 400/404/409. `state` liefert FEN, Züge, legale Ziele
+(nur wenn der Mensch am Zug ist), Uhren, Ergebnis, Bewertung und den
+Trainerhinweis. `settings` enthält `elo`, `elo_presets`, `elo_effective`,
+`adaptive`, `voice` und `voice_volume`; `lessons` liefert den Kurs samt
+Fortschritt.
 
 ## Verifikation
 
 | Prüfung | Ergebnis |
 |---|---|
-| `python3 -m pytest -q` | **96 bestanden** |
-| `node --check chesscoach/static/app.js`, `chesscoach/static/motion.js` | beide sauber |
+| `python3 -m pytest -q` | **191 bestanden** |
+| `node --check chesscoach/static/app.js`, `motion.js`, `sw.js` | alle drei sauber |
+| `ruff check chesscoach tests tools` | ohne Befund |
+| `mypy chesscoach` | ohne Fehler |
 | `python3 tests/e2e_api.py` | läuft Ende zu Ende gegen echtes Stockfish |
 
 Der E2E-Lauf prüft Health, Themes (9 Bretter, 8 Figurensätze, Klänge
@@ -121,14 +150,13 @@ der Grundreihe mit Schlagen und Schach, die Nachbesprechung (Genauigkeit
 
 ## Grenzen
 
-- **Webpartien werden nicht gespeichert.** Der Server hält höchstens 40 Partien
-  im Speicher; nur der Terminal-Trainer und der Importer schreiben JSON auf die
-  Platte.
+- **Webpartien werden als Snapshot gespeichert.** Der Server hält höchstens 40
+  Partien im Speicher und schreibt jede nach `~/.chess_coach_games/web/<gid>.json`;
+  Reload oder Serverneustart stellt sie wieder her.
 - **Ein Stockfish-Prozess hinter einem Lock.** Nachbesprechung und Bot-Zug
   serialisieren; eine lange Analyse verzögert die nächste Bot-Antwort.
-- **Keine Gegneranpassung aus importierten Daten, keine Drills oder Spaced
-  Repetition.** In `data/` gibt es dafür eine Nahtstelle, implementiert sind sie
-  nicht.
+- **Adaptives ELO lernt nur aus beendeten Partien, nicht aus importierten
+  Daten.** Spaced Repetition und Drills über die Lektionen hinaus fehlen.
 - **Die Optik ist nur syntaktisch und über die API geprüft.** In der
   Build-Umgebung lief kein Browser, daher sind Layout auf kleinen Displays und
   genaue Farben ungeprüft.
@@ -138,7 +166,7 @@ der Grundreihe mit Schlagen und Schach, die Nachbesprechung (Genauigkeit
 
 ## Lizenz
 
-Das Repository enthält keine `LICENSE`-Datei. `python-chess` und Stockfish sind
+Der Code steht unter **GPL-3.0-or-later** (`LICENSE`). `python-chess` und Stockfish sind
 GPL-3.0-or-later; ein verteiltes Bündel, das beide enthält, fällt unter GPLv3.
 Das eingebundene chess.com-Artwork und die Klänge sind nicht zur Weitergabe
 lizenziert und nur für die persönliche lokale Nutzung gedacht.

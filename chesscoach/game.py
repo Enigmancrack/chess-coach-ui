@@ -86,6 +86,7 @@ class Game:
         self.report: dict[str, Any] | None = None
         self.review_error: str | None = None
         self._review_lock = threading.Lock()
+        self._persist_lock = threading.Lock()
         self._on_change = on_change
 
     # ── persistence ────────────────────────────────────────────────────────
@@ -93,10 +94,17 @@ class Game:
         """Tell the owner (the server) that the game changed on disk."""
         if self._on_change is None:
             return
-        try:
-            self._on_change(self)
-        except Exception as exc:  # never let a failed save kill a game
-            print(f"chess-coach: saving {self.gid} failed: {exc}", file=sys.stderr, flush=True)
+        # Capture + write under one lock: two threads (move, clock, bot) may
+        # notify out of order, and an older snapshot landing after a newer one
+        # would resurrect a finished game as unfinished.
+        with self._persist_lock:
+            try:
+                self._on_change(self)
+            except Exception as exc:  # never let a failed save kill a game
+                print(
+                    f"chess-coach: saving {self.gid} failed: {exc}",
+                    file=sys.stderr, flush=True,
+                )
 
     def to_record(self) -> dict[str, Any]:
         """Serializable snapshot; replaying ``moves`` rebuilds the board."""

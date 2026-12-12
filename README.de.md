@@ -2,7 +2,7 @@
 
 [English](README.md) · [Čeština](README.cs.md) · **Deutsch** · [Español](README.es.md)
 
-> Die kanonische Dokumentation für 1.1.0 ist [README.md](README.md); diese Übersetzung beschreibt Installation und Bedienung.
+> Die kanonische Dokumentation für 1.1.1 ist [README.md](README.md); diese Übersetzung beschreibt Installation und Bedienung.
 
 Lokales Schachbrett, Trainer und Partienachbesprechung im Stil von chess.com,
 angetrieben von Stockfish. Alles läuft auf `127.0.0.1`: kein Konto, keine Cloud,

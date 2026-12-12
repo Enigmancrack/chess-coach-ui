@@ -73,7 +73,8 @@ button:disabled:hover { background: #3b3835; }
   border-bottom: 1px solid var(--line);
   position: sticky;
   top: 0;
-  z-index: 20;
+  /* Above the setup overlay: the mode switch must stay reachable. */
+  z-index: 90;
   backdrop-filter: blur(8px);
 }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: .3px; }
@@ -649,4 +650,151 @@ main {
 @supports (height: 100dvh) {
   html, body { min-height: 100dvh; }
   .overlay { height: 100dvh; }
+}
+
+/* ── 1.1.0: modes, lessons, settings, accessibility ───────────────────── */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: 8px;
+  top: -48px;
+  z-index: 60;
+  padding: 8px 12px;
+  border-radius: 0 0 8px 8px;
+  background: var(--green);
+  color: #18230f;
+  font-weight: 700;
+  text-decoration: none;
+  transition: top 150ms ease;
+}
+.skip-link:focus-visible,
+.skip-link:focus { top: 0; }
+
+:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.mode-switch {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel2);
+}
+.mode-btn {
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+}
+.mode-btn:hover { background: #3b3835; color: var(--text); }
+.mode-btn.on { background: var(--green); color: #18230f; }
+
+.board-wrap { touch-action: none; }
+/* The cursor ring must paint above the ::after highlight layers. */
+.sq.cursor { outline: 3px solid var(--yellow); outline-offset: -3px; z-index: 2; }
+.sq.cursor.sel { outline-color: var(--green); }
+.sq.origin { box-shadow: inset 0 0 0 3px rgb(20 85 30 / .55); }
+
+.piece.shake { animation: piece-shake 320ms ease; }
+@keyframes piece-shake {
+  0% { translate: 0 0; }
+  20% { translate: -4px 0; }
+  40% { translate: 4px 0; }
+  60% { translate: -3px 0; }
+  80% { translate: 2px 0; }
+  100% { translate: 0 0; }
+}
+
+.lesson-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 320px;
+  overflow: auto;
+}
+.lesson-cat h3 {
+  margin: 0 0 4px;
+  font-size: 11px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.lesson-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+}
+.lesson-row:hover { background: #3b3835; }
+.lesson-row.on { border-color: var(--green); background: rgb(129 182 76 / .12); }
+.lesson-mark { width: 1.1em; color: var(--muted); }
+.lesson-row.done .lesson-mark,
+.lesson-row.on .lesson-mark { color: var(--green); }
+.lesson-order { color: var(--muted); font-variant-numeric: tabular-nums; }
+.lesson-name { flex: 1; }
+
+.lesson-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.lesson-title { font-weight: 700; }
+.lesson-theory h3 { margin: 0 0 2px; font-size: 12px; color: var(--muted); text-transform: uppercase; }
+.lesson-theory p { margin: 0; font-size: 13px; line-height: 1.45; }
+.lesson-goal { font-size: 13px; }
+.lesson-feedback { font-size: 13px; font-weight: 600; }
+.lesson-feedback.ok { color: var(--green); }
+.lesson-feedback.bad { color: #ff8d82; }
+.lesson-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.settings-card .toggle {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 7px 0;
+  font-size: 14px;
+  cursor: pointer;
+}
+.settings-card .toggle input { margin-top: 2px; accent-color: var(--green); }
+.settings-card .toggle small { display: block; }
+.elo-chips { gap: 5px; }
+.elo-chips .chip { padding: 4px 8px; font-size: 13px; }
+
+.kbd-hint { margin: 6px 0 0; text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .piece.shake { animation: none !important; }
 }

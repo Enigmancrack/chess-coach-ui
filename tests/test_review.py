@@ -1,8 +1,8 @@
 """Classification, accuracy, full-game analysis and PGN."""
+
 from __future__ import annotations
 
 import chess
-
 import chesscoach.review as review
 
 
@@ -12,13 +12,21 @@ def test_classification_bands_and_special_cases():
     assert review.classify({"loss": 60, "uci": "e2e4", "best_uci": "d2d4"}) == "inaccuracy"
     assert review.classify({"loss": 150, "uci": "e2e4", "best_uci": "d2d4"}) == "mistake"
     assert review.classify({"loss": 400, "uci": "e2e4", "best_uci": "d2d4"}) == "blunder"
-    assert review.classify({"loss": 0, "only_move": True,
-                            "uci": "e2e4", "best_uci": "e2e4"}) == "great"
-    assert review.classify({"loss": 0, "book": True, "ply": 3,
-                            "uci": "e2e4", "best_uci": "e2e4"}) == "book"
+    assert (
+        review.classify({"loss": 0, "only_move": True, "uci": "e2e4", "best_uci": "e2e4"})
+        == "great"
+    )
+    assert (
+        review.classify({"loss": 0, "book": True, "ply": 3, "uci": "e2e4", "best_uci": "e2e4"})
+        == "book"
+    )
     assert review.classify({"loss": 700, "missed_win": True}) == "miss"
-    assert review.classify({"loss": 10, "sacrifice": True, "eval_after": 300,
-                            "uci": "e2e4", "best_uci": "e2e4"}) == "brilliant"
+    assert (
+        review.classify(
+            {"loss": 10, "sacrifice": True, "eval_after": 300, "uci": "e2e4", "best_uci": "e2e4"}
+        )
+        == "brilliant"
+    )
 
 
 def test_accuracy_is_100_for_zero_loss_and_falls_with_losses():
@@ -53,8 +61,7 @@ def test_summarise_counts_and_worst_order():
 
 def test_analyse_game_builds_plies_evals_and_player_only_records(fake_engine):
     board = chess.Board()
-    report = review.analyse_game(board, ["e2e4", "a7a6"], chess.WHITE,
-                                 fake_engine, depth=6)
+    report = review.analyse_game(board, ["e2e4", "a7a6"], chess.WHITE, fake_engine, depth=6)
     assert report["moves"] == 1
     assert report["accuracy"] == 100.0
     assert report["counts"] == {"book": 1}
@@ -67,15 +74,19 @@ def test_analyse_game_builds_plies_evals_and_player_only_records(fake_engine):
 
 
 def test_analyse_game_stops_on_an_unknown_uci(fake_engine):
-    report = review.analyse_game(chess.Board(), ["e2e4", "zzzz"], chess.WHITE,
-                                 fake_engine, depth=4)
+    report = review.analyse_game(chess.Board(), ["e2e4", "zzzz"], chess.WHITE, fake_engine, depth=4)
     assert len(report["plies"]) == 1
 
 
 def test_pgn_export_and_headers():
-    pgn = review.build_pgn(chess.STARTING_FEN, ["e2e4", "e7e5"],
-                           result="1-0", white="viktor", black="Stockfish",
-                           time_control="300+0")
+    pgn = review.build_pgn(
+        chess.STARTING_FEN,
+        ["e2e4", "e7e5"],
+        result="1-0",
+        white="viktor",
+        black="Stockfish",
+        time_control="300+0",
+    )
     assert "1. e4 e5" in pgn
     assert '[White "viktor"]' in pgn
     assert '[Result "1-0"]' in pgn

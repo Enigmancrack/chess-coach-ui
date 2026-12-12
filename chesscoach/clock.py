@@ -6,10 +6,11 @@ between snapshots and always re-syncs from the numbers returned here.
 
 `now` is injectable so the tests can move time without sleeping.
 """
+
 from __future__ import annotations
 
 import time
-from typing import Callable
+from collections.abc import Callable
 
 WHITE = "white"
 BLACK = "black"
@@ -17,8 +18,9 @@ SIDES = (WHITE, BLACK)
 
 
 class Clock:
-    def __init__(self, base: float, increment: float = 0.0,
-                 now: Callable[[], float] = time.monotonic) -> None:
+    def __init__(
+        self, base: float, increment: float = 0.0, now: Callable[[], float] = time.monotonic
+    ) -> None:
         self.base = max(1.0, float(base))
         self.increment = max(0.0, float(increment))
         self.remaining: dict[str, float] = {WHITE: self.base, BLACK: self.base}

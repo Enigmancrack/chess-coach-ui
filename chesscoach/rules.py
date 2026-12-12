@@ -4,6 +4,7 @@ Everything here is pure (no engine, no clock), which is what makes the edge
 cases testable: stray promotion letters, legal-destination exposure and the
 per-move flags the UI needs for sounds and highlighting.
 """
+
 from __future__ import annotations
 
 import chess
@@ -73,14 +74,16 @@ def normalise_uci(board: chess.Board, raw: str) -> chess.Move | None:
         return None
     if chess.square_rank(move.to_square) not in (0, 7):
         return None
-    for letter, piece_type in PROMOTION_PIECES.items():
+    for piece_type in PROMOTION_PIECES.values():
         candidate = chess.Move(move.from_square, move.to_square, promotion=piece_type)
         if candidate in board.legal_moves:
             return candidate
     return None
 
 
-def legal_destinations(board: chess.Board, color: chess.Color | None = None) -> dict[str, list[str]]:
+def legal_destinations(
+    board: chess.Board, color: chess.Color | None = None
+) -> dict[str, list[str]]:
     """Legal target squares, keyed by origin square.
 
     Refusing to answer while the other side is to move is the fix for the old
@@ -129,8 +132,7 @@ def material_cp(board: chess.Board, color: chess.Color | None = None) -> int:
     return total if color == chess.WHITE else -total
 
 
-def is_sacrifice(board_after: chess.Board, to_square: chess.Square,
-                 mover: chess.Color) -> bool:
+def is_sacrifice(board_after: chess.Board, to_square: chess.Square, mover: chess.Color) -> bool:
     """Cheap brilliant-move heuristic: the moved piece is hanging for less.
 
     A real sacrifice search needs a deep line, which the review does not

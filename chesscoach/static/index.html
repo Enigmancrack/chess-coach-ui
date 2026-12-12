@@ -15,8 +15,15 @@
 </head>
 <body>
 
+<a class="skip-link" href="#squares" data-i18n="skip_to_board">Přeskočit na desku</a>
+
 <header class="topbar">
   <div class="brand"><span class="logo">♞</span><span>Chess Coach</span></div>
+  <nav class="mode-switch" id="modeSwitch" aria-label="Režim">
+    <button type="button" class="mode-btn on" data-section="play" data-i18n="play">Hrát</button>
+    <button type="button" class="mode-btn" data-section="lessons" data-i18n="training">Trénink</button>
+    <button type="button" class="mode-btn" data-section="practice" data-i18n="practice">Practice</button>
+  </nav>
   <div class="who" id="who" data-i18n="local_stockfish">lokální · Stockfish</div>
   <div class="spacer"></div>
   <label class="field compact"><span data-i18n="board">Deska</span> <select id="boardTheme"></select></label>
@@ -36,9 +43,9 @@
     <option value="cs">Čeština</option>
     <option value="en">English</option>
   </select></label>
-  <button id="soundBtn" class="icon-btn" data-i18n-title="sound_toggle" title="Zapnout / vypnout zvuk">🔊</button>
-  <button id="evalBtn" class="icon-btn" data-i18n-title="eval_toggle" title="Skrýt / zobrazit eval bar">≈</button>
-  <button id="flipBtn" class="icon-btn" data-i18n-title="flip_board" title="Otočit desku">⇅</button>
+  <button id="soundBtn" class="icon-btn" data-i18n-title="sound_toggle" data-i18n-aria-label="sound_toggle" title="Zapnout / vypnout zvuk" aria-label="Zapnout / vypnout zvuk">🔊</button>
+  <button id="evalBtn" class="icon-btn" data-i18n-title="eval_toggle" data-i18n-aria-label="eval_toggle" title="Skrýt / zobrazit eval bar" aria-label="Skrýt / zobrazit eval bar">≈</button>
+  <button id="flipBtn" class="icon-btn" data-i18n-title="flip_board" data-i18n-aria-label="flip_board" title="Otočit desku" aria-label="Otočit desku">⇅</button>
   <button id="installBtn" class="ghost small hidden" data-i18n="install_app">Nainstalovat</button>
   <button id="newBtn" class="primary" data-i18n="new_game">Nová partie</button>
 </header>
@@ -58,12 +65,16 @@
 
       <div class="board-wrap" id="boardWrap">
         <div class="board-img" id="boardImg"></div>
-        <div class="squares" id="squares"></div>
-        <div class="pieces" id="pieces"></div>
-        <svg class="arrows" id="arrows" viewBox="0 0 8 8" preserveAspectRatio="none"></svg>
+        <div class="squares" id="squares" role="grid" tabindex="0"
+             aria-label="Šachovnice" data-i18n-aria-label="board"
+             aria-describedby="boardKeysHint"
+             aria-activedescendant="sq-e2" aria-rowcount="8" aria-colcount="8"></div>
+        <div class="pieces" id="pieces" aria-hidden="true"></div>
+        <svg class="arrows" id="arrows" viewBox="0 0 8 8" preserveAspectRatio="none" aria-hidden="true"></svg>
         <div class="promo hidden" id="promo"></div>
         <div class="thinking hidden" id="thinking" data-i18n="thinking">Stockfish přemýšlí…</div>
       </div>
+      <p class="kbd-hint muted small" id="boardKeysHint" data-i18n="board_keyboard_hint">Šipky posouvají kurzor, Enter nebo mezerník vybírá a potvrzuje, Esc ruší výběr i premove.</p>
 
       <div class="clockbar" id="clockBottom">
         <span class="pname" id="nameBottom">Ty</span>
@@ -73,6 +84,52 @@
   </div>
 
   <aside class="side">
+    <section class="card lesson-card hidden" id="lessonPanel">
+      <div class="card-head">
+        <h2 data-i18n="lessons">Lekce</h2>
+        <span class="tag" id="lessonProgress">0 / 24</span>
+      </div>
+      <div id="lessonList" class="lesson-list"></div>
+      <div class="lesson-detail hidden" id="lessonDetail">
+        <div class="lesson-title" id="lessonTitle"></div>
+        <div class="lesson-theory" id="lessonTheoryWrap">
+          <h3 data-i18n="lesson_theory">Teorie</h3>
+          <p id="lessonTheory"></p>
+        </div>
+        <div class="lesson-goal"><b data-i18n="lesson_goal">Cíl</b> <span id="lessonGoal"></span></div>
+        <div class="lesson-feedback hidden" id="lessonFeedback" role="status"
+             aria-live="polite"></div>
+        <div class="lesson-actions">
+          <button id="lessonHintBtn" class="ghost small" data-i18n="lesson_hint">Nápověda</button>
+          <button id="lessonNextBtn" class="primary small hidden" data-i18n="lesson_next">Další lekce</button>
+          <button id="lessonBackBtn" class="ghost small" data-i18n="lessons">Lekce</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card settings-card">
+      <div class="card-head">
+        <h2 data-i18n="settings">Nastavení</h2>
+        <span class="tag" id="eloTag">—</span>
+      </div>
+      <label class="lbl" for="eloChips"><span data-i18n="elo">Síla soupeře (ELO)</span>
+        <span class="muted small" data-i18n="elo_hint">Vyber sílu soupeře, nebo nech volnou hru.</span></label>
+      <div class="chips elo-chips" id="eloChips" role="group"
+           aria-label="Síla soupeře (ELO)" data-i18n-aria-label="elo"></div>
+      <label class="toggle" for="adaptiveToggle">
+        <input type="checkbox" id="adaptiveToggle">
+        <span><span data-i18n="adaptive">Adaptivní obtížnost</span>
+          <small class="muted" data-i18n="adaptive_hint">Po každé partii se úroveň posune podle výsledku.</small></span>
+      </label>
+      <label class="toggle" for="voiceToggle">
+        <input type="checkbox" id="voiceToggle">
+        <span data-i18n="voice">Hlas trenéra</span>
+      </label>
+      <label class="lbl" for="voiceVolume"><span data-i18n="voice_volume">Hlasitost hlasu</span>
+        <output id="voiceVolumeOut">0.8</output></label>
+      <input id="voiceVolume" type="range" min="0" max="1" step="0.05" value="0.8">
+    </section>
+
     <section class="card coach-card">
       <div class="card-head"><h2 data-i18n="coach">Kouč</h2><span class="tag" id="modeTag">Trénink</span></div>
       <div id="coachBody" class="coach-body" data-i18n="no_moves">Zahraj tah na desce.</div>
@@ -93,7 +150,8 @@
                data-i18n-placeholder="import_placeholder"
                placeholder="~/.chess_bot_journals/123456.done.jsonl">
         <button id="importBtn" class="ghost small" data-i18n="import_label">Import</button>
-        <button id="libRefresh" class="icon-btn small" data-i18n-title="refresh" title="Obnovit seznam">⟳</button>
+        <button id="libRefresh" class="icon-btn small" data-i18n-title="refresh"
+                data-i18n-aria-label="refresh" title="Obnovit seznam" aria-label="Obnovit seznam">⟳</button>
       </div>
       <div id="libList" class="lib-list">
         <p class="muted small" data-i18n="loading">Načítám…</p>
@@ -114,7 +172,8 @@
         <div class="review-acc" id="rvAcc">—</div>
         <div class="muted" id="rvSub" data-i18n="accuracy">Přesnost</div>
       </div>
-      <button id="rvClose" class="icon-btn" data-i18n-title="close_review" title="Zavřít review">✕</button>
+      <button id="rvClose" class="icon-btn" data-i18n-title="close_review"
+              data-i18n-aria-label="close_review" title="Zavřít review" aria-label="Zavřít review">✕</button>
     </div>
 
     <div id="rvInsight" class="rv-insight hidden"></div>
@@ -125,9 +184,11 @@
     <div class="review-hint" id="rvHint" data-i18n="review_hint">zelená = nejlepší · červená = sehráno</div>
 
     <div class="review-nav">
-      <button id="rvPrev" class="icon-btn" data-i18n-title="prev_ply" title="Předchozí půltah">←</button>
+      <button id="rvPrev" class="icon-btn" data-i18n-title="prev_ply"
+              data-i18n-aria-label="prev_ply" title="Předchozí půltah" aria-label="Předchozí půltah">←</button>
       <span id="rvWhere">—</span>
-      <button id="rvNext" class="icon-btn" data-i18n-title="next_ply" title="Další půltah">→</button>
+      <button id="rvNext" class="icon-btn" data-i18n-title="next_ply"
+              data-i18n-aria-label="next_ply" title="Další půltah" aria-label="Další půltah">→</button>
       <span class="spacer"></span>
       <a id="pgnLink" class="btn small" href="#" download>PGN</a>
     </div>
@@ -210,6 +271,7 @@
   </div>
 </div>
 
+<div id="liveRegion" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="toast" class="toast hidden"></div>
 <script src="motion.js"></script>
 <script src="app.js"></script>

@@ -1,4 +1,5 @@
 """Importing the bot's games: journals, path guard, stored review, listing."""
+
 from __future__ import annotations
 
 import json
@@ -6,41 +7,60 @@ import time
 from pathlib import Path
 
 import chess
-import pytest
-
 import chesscoach.game as game
 import chesscoach.importer as importer
 import chesscoach.review as review
+import pytest
 
 
-def _journal(path: Path, events: list[dict | str], *,
-             trailing: bool = True) -> Path:
-    lines = [event if isinstance(event, str) else json.dumps(event)
-             for event in events]
+def _journal(path: Path, events: list[dict | str], *, trailing: bool = True) -> Path:
+    lines = [event if isinstance(event, str) else json.dumps(event) for event in events]
     text = "\n".join(lines) + ("\n" if trailing else "")
     path.write_text(text, encoding="utf-8")
     return path
 
 
 def _start(my_color: str = "white") -> dict:
-    return {"type": "game_start", "game_id": "42", "my_color": my_color,
-            "opp": "player_abc123", "opp_rating": 800, "time_control": "5|2",
-            "initial_clock": 300.0, "initial_fen": chess.STARTING_FEN,
-            "t": 1_700_000_000.0}
+    return {
+        "type": "game_start",
+        "game_id": "42",
+        "my_color": my_color,
+        "opp": "player_abc123",
+        "opp_rating": 800,
+        "time_control": "5|2",
+        "initial_clock": 300.0,
+        "initial_fen": chess.STARTING_FEN,
+        "t": 1_700_000_000.0,
+    }
 
 
-def _our(ply: int, uci: str | None, san: str | None, ev: int | None,
-         fen: str | None = None) -> dict:
-    event = {"type": "our_move", "ply": ply, "move": uci, "san": san,
-             "eval_cp": ev, "our_clock": 290.0, "their_clock": 295.0}
+def _our(
+    ply: int, uci: str | None, san: str | None, ev: int | None, fen: str | None = None
+) -> dict:
+    event = {
+        "type": "our_move",
+        "ply": ply,
+        "move": uci,
+        "san": san,
+        "eval_cp": ev,
+        "our_clock": 290.0,
+        "their_clock": 295.0,
+    }
     if fen:
         event["fen"] = fen
     return event
 
 
 def _opp(ply: int, uci: str, san: str, ev: int | None) -> dict:
-    return {"type": "opp_move", "ply": ply, "move": uci, "san": san,
-            "eval_cp_after": ev, "our_clock": 288.0, "their_clock": 292.0}
+    return {
+        "type": "opp_move",
+        "ply": ply,
+        "move": uci,
+        "san": san,
+        "eval_cp_after": ev,
+        "our_clock": 288.0,
+        "their_clock": 292.0,
+    }
 
 
 @pytest.fixture
@@ -61,16 +81,24 @@ def test_journal_happy_path_maps_moves_evals_and_result(dirs):
     board.push_san("e4")
     board.push_san("e5")
     fen_before_nf3 = board.fen()
-    path = _journal(journals / "42.done.jsonl", [
-        _start(),
-        _our(1, "e2e4", "e4", 20, fen=chess.STARTING_FEN),
-        _opp(1, "e7e5", "e5", 20),
-        _our(2, "g1f3", "Nf3", 20, fen=fen_before_nf3),
-        _opp(2, "b8c6", "Nc6", 10),
-        {"type": "game_end", "result": "win", "pgn_result": "1-0",
-         "final_eval_cp": 300, "termination": "checkmate",
-         "move_count": 4},
-    ])
+    path = _journal(
+        journals / "42.done.jsonl",
+        [
+            _start(),
+            _our(1, "e2e4", "e4", 20, fen=chess.STARTING_FEN),
+            _opp(1, "e7e5", "e5", 20),
+            _our(2, "g1f3", "Nf3", 20, fen=fen_before_nf3),
+            _opp(2, "b8c6", "Nc6", 10),
+            {
+                "type": "game_end",
+                "result": "win",
+                "pgn_result": "1-0",
+                "final_eval_cp": 300,
+                "termination": "checkmate",
+                "move_count": 4,
+            },
+        ],
+    )
     record = importer.parse_journal(path)
 
     assert record["my_color"] == "white"
@@ -96,10 +124,13 @@ def test_journal_starting_mid_game_is_reanchored(dirs):
     board = chess.Board()
     for san in ("e4", "e5", "Nf3", "Nc6"):
         board.push_san(san)
-    path = _journal(journals / "mid.jsonl", [
-        _start(),
-        _our(3, "f1b5", "Bb5", 15, fen=board.fen()),
-    ])
+    path = _journal(
+        journals / "mid.jsonl",
+        [
+            _start(),
+            _our(3, "f1b5", "Bb5", 15, fen=board.fen()),
+        ],
+    )
     record = importer.parse_journal(path)
     # Only the replayable tail is kept, anchored on the fen the journal gives.
     assert record["sans"] == ["Bb5"]
@@ -109,15 +140,19 @@ def test_journal_starting_mid_game_is_reanchored(dirs):
 
 def test_journal_tolerates_unknown_events_and_bad_lines(dirs):
     journals, _ = dirs
-    path = _journal(journals / "noise.jsonl", [
-        _start("black"),
-        {"type": "explanation", "text": "protože centrum"},
-        {"type": "plan", "target": "rozvinout figur"},
-        _opp(0, "e2e4", "e4", 12),
-        _our(1, None, None, None),                 # move the bot could not read
-        _our(1, "c7c5", "c5", 12),
-        '{"type": "our_move", "ply": 2, "mov',     # truncated mid-write
-    ], trailing=False)
+    path = _journal(
+        journals / "noise.jsonl",
+        [
+            _start("black"),
+            {"type": "explanation", "text": "protože centrum"},
+            {"type": "plan", "target": "rozvinout figur"},
+            _opp(0, "e2e4", "e4", 12),
+            _our(1, None, None, None),  # move the bot could not read
+            _our(1, "c7c5", "c5", 12),
+            '{"type": "our_move", "ply": 2, "mov',  # truncated mid-write
+        ],
+        trailing=False,
+    )
     record = importer.parse_journal(path)
     assert record["parse"]["ignored"] == 2
     assert record["parse"]["bad_lines"] == 1
@@ -137,8 +172,7 @@ def test_journal_without_moves_is_rejected(dirs):
 
 def test_import_path_guard_rejects_escape_and_foreign_suffix(dirs, tmp_path):
     journals, coach = dirs
-    inside = _journal(journals / "ok.jsonl", [_start(),
-                                             _our(0, "e2e4", "e4", 5)])
+    inside = _journal(journals / "ok.jsonl", [_start(), _our(0, "e2e4", "e4", 5)])
     assert importer.resolve_source(inside) == inside.resolve()
     assert importer.resolve_source(str(inside)) == inside.resolve()
 
@@ -168,8 +202,7 @@ def test_import_path_guard_rejects_escape_and_foreign_suffix(dirs, tmp_path):
 
     # A game JSON under the coach directory is allowed too.
     stored = coach / "20260101-000000-abc.json"
-    stored.write_text(json.dumps({"player": "me", "sans": ["e4"]}),
-                      encoding="utf-8")
+    stored.write_text(json.dumps({"player": "me", "sans": ["e4"]}), encoding="utf-8")
     assert importer.resolve_source(stored) == stored.resolve()
 
 
@@ -187,13 +220,17 @@ def test_review_from_stored_evals_needs_no_engine(dirs):
     board.push_san("e4")
     board.push_san("e5")
     fen_before = board.fen()
-    path = _journal(journals / "evals.jsonl", [
-        _start(), _our(1, "e2e4", "e4", 30, fen=chess.STARTING_FEN),
-        _opp(1, "e7e5", "e5", 30), _our(2, "g1f3", "Nf3", 30,
-                                        fen=fen_before),
-        _opp(2, "b8c6", "Nc6", 0),
-        {"type": "game_end", "result": "draw", "pgn_result": "1/2-1/2"},
-    ])
+    path = _journal(
+        journals / "evals.jsonl",
+        [
+            _start(),
+            _our(1, "e2e4", "e4", 30, fen=chess.STARTING_FEN),
+            _opp(1, "e7e5", "e5", 30),
+            _our(2, "g1f3", "Nf3", 30, fen=fen_before),
+            _opp(2, "b8c6", "Nc6", 0),
+            {"type": "game_end", "result": "draw", "pgn_result": "1/2-1/2"},
+        ],
+    )
     record = importer.import_path(path)
     imported = game.ImportedGame(record, ExplodingEngine())
 
@@ -226,11 +263,15 @@ def test_review_falls_back_to_the_engine_without_stored_evals(dirs, fake_engine)
     board = chess.Board()
     board.push_san("e4")
     board.push_san("e5")
-    path = _journal(journals / "plain.jsonl", [
-        _start(), _our(1, "e2e4", "e4", None, fen=chess.STARTING_FEN),
-        _opp(1, "e7e5", "e5", None),
-        _our(2, "g1f3", "Nf3", None, fen=board.fen()),
-    ])
+    path = _journal(
+        journals / "plain.jsonl",
+        [
+            _start(),
+            _our(1, "e2e4", "e4", None, fen=chess.STARTING_FEN),
+            _opp(1, "e7e5", "e5", None),
+            _our(2, "g1f3", "Nf3", None, fen=board.fen()),
+        ],
+    )
     record = importer.parse_journal(path)
     assert record["report"] is None
     assert record["eval_source"] == "none"
@@ -250,11 +291,15 @@ def test_review_falls_back_to_the_engine_without_stored_evals(dirs, fake_engine)
 
 def test_import_then_list_games_with_summary(dirs):
     journals, _ = dirs
-    path = _journal(journals / "list.jsonl", [
-        _start(), _our(1, "e2e4", "e4", 10, fen=chess.STARTING_FEN),
-        _opp(1, "e7e5", "e5", 10),
-        {"type": "game_end", "result": "loss", "pgn_result": "0-1"},
-    ])
+    path = _journal(
+        journals / "list.jsonl",
+        [
+            _start(),
+            _our(1, "e2e4", "e4", 10, fen=chess.STARTING_FEN),
+            _opp(1, "e7e5", "e5", 10),
+            {"type": "game_end", "result": "loss", "pgn_result": "0-1"},
+        ],
+    )
     record = importer.import_path(path)
     saved = importer.imports_dir() / f"{record['id']}.json"
     assert saved.is_file()
@@ -284,14 +329,22 @@ def test_game_json_import_uses_the_stored_review(dirs):
     for san in ("e4", "e5"):
         board.push_san(san)
         ucis.append(board.peek().uci())
-    stored = review.report_from_evals(chess.STARTING_FEN, ucis, chess.WHITE,
-                                      [0, 20, 10])
+    stored = review.report_from_evals(chess.STARTING_FEN, ucis, chess.WHITE, [0, 20, 10])
     path = coach / "20260101-000000-abc.json"
-    path.write_text(json.dumps({
-        "player": "viktor", "level": 4, "result": "1-0",
-        "sans": ["e4", "e5"], "ucis": ucis, "when": "2026-01-01 00:00",
-        "review": stored,
-    }), encoding="utf-8")
+    path.write_text(
+        json.dumps(
+            {
+                "player": "viktor",
+                "level": 4,
+                "result": "1-0",
+                "sans": ["e4", "e5"],
+                "ucis": ucis,
+                "when": "2026-01-01 00:00",
+                "review": stored,
+            }
+        ),
+        encoding="utf-8",
+    )
     record = importer.import_path(path)
     assert record["source"] == "game"
     assert record["result"] == "1-0"
@@ -304,12 +357,25 @@ def test_game_json_import_uses_the_stored_review(dirs):
 def test_opponent_insight_is_read_only_and_reduced(dirs, tmp_path):
     _, _ = dirs
     model = tmp_path / "model.json"
-    model.write_text(json.dumps({"opponents": {"player_abc123": {
-        "games": 7, "wins": 4, "losses": 2, "draws": 1,
-        "elo_estimate": 910, "elo_variance": 80,
-        "style_scores": {"aggressive": 0.0, "positional": 0.4},
-        "weaknesses": {"blunders_under_pressure": 0, "weak_endgame": 3},
-    }}}), encoding="utf-8")
+    model.write_text(
+        json.dumps(
+            {
+                "opponents": {
+                    "player_abc123": {
+                        "games": 7,
+                        "wins": 4,
+                        "losses": 2,
+                        "draws": 1,
+                        "elo_estimate": 910,
+                        "elo_variance": 80,
+                        "style_scores": {"aggressive": 0.0, "positional": 0.4},
+                        "weaknesses": {"blunders_under_pressure": 0, "weak_endgame": 3},
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
     before = model.read_bytes()
     insight = review.opponent_insight("player_abc123")
     assert insight["read_only"] is True
@@ -317,7 +383,7 @@ def test_opponent_insight_is_read_only_and_reduced(dirs, tmp_path):
     assert insight["style"] == "positional"
     assert insight["weakness"] == "weak_endgame"
     assert insight["available"] is True
-    assert model.read_bytes() == before          # never writes the bot's file
+    assert model.read_bytes() == before  # never writes the bot's file
     assert review.opponent_insight("player_missing") == {}
 
 
@@ -325,10 +391,15 @@ def test_cli_import_and_games(dirs, capsys):
     journals, _ = dirs
     import chesscoach.coach as coach
 
-    path = _journal(journals / "cli.jsonl", [
-        _start(), _opp(0, "e2e4", "e4", 10), _our(1, "g1f3", "Nf3", 10),
-        {"type": "game_end", "result": "win", "pgn_result": "1-0"},
-    ])
+    path = _journal(
+        journals / "cli.jsonl",
+        [
+            _start(),
+            _opp(0, "e2e4", "e4", 10),
+            _our(1, "g1f3", "Nf3", 10),
+            {"type": "game_end", "result": "win", "pgn_result": "1-0"},
+        ],
+    )
     assert coach.main(["import", str(path)]) == 0
     out = capsys.readouterr().out
     assert "IMPORT" in out

@@ -1,13 +1,13 @@
 """The translation catalog: completeness, plurals and language-neutral ids."""
+
 from __future__ import annotations
 
 from typing import Any
 
 import chess
-import pytest
-
 import chesscoach.i18n as i18n
 import chesscoach.review as review
+import pytest
 
 
 def flatten(catalog: Any) -> set[str]:
@@ -58,7 +58,7 @@ def test_language_resolution_defaults_to_czech(monkeypatch):
     monkeypatch.setenv("COACH_LANG", "en")
     assert i18n.resolve() == "en"
     monkeypatch.setenv("COACH_LANG", "de")
-    assert i18n.resolve() == "cs"          # invalid env never breaks a run
+    assert i18n.resolve() == "cs"  # invalid env never breaks a run
     assert i18n.resolve("en") == "en"
 
 
@@ -70,14 +70,13 @@ def test_category_labels_cover_every_category_and_keep_ids():
 
 
 def test_coach_sentence_is_localized_but_the_verdict_id_is_not():
-    rec = {"san": "Qh5", "uci": "d1h5", "best": "Nf3", "best_uci": "g1f3",
-           "loss": 400}
+    rec = {"san": "Qh5", "uci": "d1h5", "best": "Nf3", "best_uci": "g1f3", "loss": 400}
     cs = review.coach_sentence(rec, "cs")
     en = review.coach_sentence(rec, "en")
     assert review.classify(rec) == "blunder"
     assert "hrubka" in cs and "Better" not in cs
     assert "blunder" in en and "lepší" not in en
-    assert "Nf3" in cs and "Nf3" in en         # SAN is language-neutral
+    assert "Nf3" in cs and "Nf3" in en  # SAN is language-neutral
 
 
 def test_evaluate_move_keeps_numbers_and_switches_text():
@@ -104,8 +103,10 @@ def test_verdict_sentence_is_localized():
 
 
 def test_advice_is_localized():
-    report = {"counts": {"blunder": 2, "mistake": 3, "miss": 1},
-              "worst": [{"ply": 5, "san": "Qh5", "best": "Nf3"}]}
+    report = {
+        "counts": {"blunder": 2, "mistake": 3, "miss": 1},
+        "worst": [{"ply": 5, "san": "Qh5", "best": "Nf3"}],
+    }
     cs = review.advice(report, lang="cs")
     en = review.advice(report, lang="en")
     assert any("hrubek" in tip for tip in cs)
@@ -126,5 +127,5 @@ def test_coach_cli_switches_language(monkeypatch, tmp_path, capsys):
     assert coach.main(["--lang", "cs", "games"]) == 0
     czech = capsys.readouterr().out
     assert "žádné importované" in czech
-    assert coach.main(["games"]) == 0        # default is Czech
+    assert coach.main(["games"]) == 0  # default is Czech
     assert "žádné importované" in capsys.readouterr().out

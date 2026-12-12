@@ -53,7 +53,11 @@ const S = {
     mode: 'training', player: 'me'
   },
   lang: 'cs',
-  labels: {}
+  labels: {},
+  ui: {},
+  authToken: null,
+  authRequired: false,
+  installEvent: null
 };
 
 const MOTION = window.ChessMotion;
@@ -145,10 +149,13 @@ function reviewFen() {
 async function api(path, options = {}) {
   const method = options.method || 'GET';
   const body = options.body === undefined ? null : options.body;
+  const headers = {};
+  if (body !== null) headers['Content-Type'] = 'application/json';
+  if (S.authToken) headers.Authorization = `Bearer ${S.authToken}`;
   const response = await fetch(path, {
     method,
     cache: 'no-store',
-    headers: body === null ? undefined : { 'Content-Type': 'application/json' },
+    headers: Object.keys(headers).length ? headers : undefined,
     body: body === null ? undefined : JSON.stringify(body)
   });
   const type = response.headers.get('content-type') || '';
@@ -158,6 +165,10 @@ async function api(path, options = {}) {
   } else {
     data = await response.text();
   }
+  if (response.status === 401) {
+    S.authRequired = true;
+    showAuth();
+  }
   if (!response.ok) {
     const error = new Error((data && data.error) || response.statusText);
     error.status = response.status;
@@ -165,6 +176,66 @@ async function api(path, options = {}) {
     throw error;
   }
   return data;
+}
+
+/* Server-provided UI strings; the English catalog is the permanent fallback. */
+function t(key, fallback = '') {
+  const value = S.ui && S.ui[key];
+  return value === undefined || value === null ? fallback : String(value);
+}
+
+function applyI18n() {
+  document.documentElement.lang = S.lang;
+  document.querySelectorAll('[data-i18n]').forEach((node) => {
+    const value = t(node.dataset.i18n);
+    if (value) node.textContent = value;
+  });
+  document.querySelectorAll('[data-i18n-title]').forEach((node) => {
+    const value = t(node.dataset.i18nTitle);
+    if (value) node.title = value;
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((node) => {
+    const value = t(node.dataset.i18nPlaceholder);
+    if (value) node.placeholder = value;
+  });
+  document.querySelectorAll('[data-i18n-aria-label]').forEach((node) => {
+    const value = t(node.dataset.i18nAriaLabel);
+    if (value) node.setAttribute('aria-label', value);
+  });
+}
+
+function showAuth(message = '') {
+  $('authOverlay').classList.remove('hidden');
+  $('authError').textContent = message;
+  setTimeout(() => $('authToken').focus(), 0);
+}
+
+function hideAuth() {
+  $('authOverlay').classList.add('hidden');
+  $('authError').textContent = '';
+}
+
+async function submitAuth() {
+  const token = $('authToken').value.trim();
+  if (!token) {
+    $('authError').textContent = t('token_required', 'Token is required.');
+    return;
+  }
+  S.authToken = token;
+  try {
+    await api('api/games'); // a token-protected endpoint proves the token
+    const settings = await api('api/settings');
+    S.lang = settings.lang || S.lang;
+    S.labels = settings.labels || S.labels;
+    S.ui = settings.ui || S.ui;
+    applyI18n();
+    hideAuth();
+    savePrefs();
+    await bootRoute();
+  } catch (error) {
+    S.authToken = null;
+    $('authError').textContent = t('token_invalid', 'Token was refused.');
+  }
 }
 
 function showToast(text, ms = 4000) {
@@ -419,7 +490,7 @@ function renderHighlights() {
 function applyState(st) {
   if (!st || st.error) return;
   if (st.engine_error && (!S.st || S.st.engine_error !== st.engine_error)) {
-    showToast(`Engine: ${st.engine_error}`);
+    showToast(`${t('engine_error', 'Engine error')}: ${st.engine_error}`);
   }
   const prev = S.st;
   const sameGame = prev && prev.gid === st.gid;
@@ -477,13 +548,14 @@ function renderMoves(moves) {
     return;
   }
   S.moveSig = signature;
-  $('moveCount').textContent = moves.length ? `${moves.length} půltahů` : '';
+  $('moveCount').textContent = moves.length
+    ? `${moves.length} ${t('moves_word', 'plies')}` : '';
   const host = $('moveList');
   host.replaceChildren();
   if (!moves.length) {
     const empty = document.createElement('div');
     empty.className = 'muted small';
-    empty.textContent = 'Zatím žádné tahy.';
+    empty.textContent = t('no_moves', 'No moves yet.');
     host.appendChild(empty);
     return;
   }
@@ -508,7 +580,7 @@ function renderMoves(moves) {
         badge.className = `badge v-${move.verdict}`;
         badge.textContent = labelOf(move.verdict);
         badge.title = move.loss !== undefined && move.loss !== null
-          ? `ztráta ${move.loss} cp` : '';
+          ? `${t('loss', 'loss')} ${move.loss} cp` : '';
         span.appendChild(badge);
       }
       row.appendChild(span);
@@ -520,23 +592,24 @@ function renderMoves(moves) {
 }
 
 function renderCoach(st) {
-  $('modeTag').textContent = MODE_LABEL[st.mode] || st.mode;
+  $('modeTag').textContent = st.mode === 'import' ? t('import_label', 'Import')
+    : t(st.mode, MODE_LABEL[st.mode] || st.mode);
   const host = $('coachBody');
   host.replaceChildren();
   if (st.engine_error) {
     const err = document.createElement('div');
     err.className = 'coach-line';
-    err.textContent = `Engine hlásí problém: ${st.engine_error}`;
+    err.textContent = `${t('engine_error', 'Engine error')}: ${st.engine_error}`;
     host.appendChild(err);
     return;
   }
   if (st.mode === 'sharp' && !st.over) {
     const line = document.createElement('div');
     line.className = 'coach-empty';
-    line.textContent = 'Ostrá partie — bez rad do konce.';
+    line.textContent = t('sharp_note', 'Sharp game — no advice until the end.');
     const sub = document.createElement('div');
     sub.className = 'coach-line';
-    sub.textContent = 'Vše uvidíš v review po partii.';
+    sub.textContent = t('review_after', 'Everything appears in the review after the game.');
     host.append(line, sub);
     return;
   }
@@ -553,8 +626,8 @@ function renderCoach(st) {
       const loss = document.createElement('div');
       loss.className = 'coach-line muted';
       loss.textContent = note.best && note.best !== note.san
-        ? `Ztráta ${note.loss} cp · nejlepší ${note.best}`
-        : `Ztráta ${note.loss} cp`;
+        ? `${t('loss', 'Loss')} ${note.loss} cp · ${t('hint_best', 'best')} ${note.best}`
+        : `${t('loss', 'Loss')} ${note.loss} cp`;
       host.appendChild(loss);
     }
     return;
@@ -562,13 +635,13 @@ function renderCoach(st) {
   const line = document.createElement('div');
   line.className = 'coach-empty';
   if (st.over) {
-    line.textContent = 'Partie skončila. Spusť review.';
+    line.textContent = t('game_over_hint', 'The game is over. Start the review.');
   } else if (st.thinking) {
-    line.textContent = 'Stockfish přemýšlí…';
+    line.textContent = t('thinking', 'Stockfish is thinking…');
   } else if (st.turn === st.my_color) {
-    line.textContent = 'Jsi na tahu. Vyber figuru a cíl.';
+    line.textContent = t('your_turn_move', 'Your turn. Pick a piece and a target.');
   } else {
-    line.textContent = 'Na tahu je soupeř.';
+    line.textContent = t('opponent_turn', 'The opponent is to move.');
   }
   host.appendChild(line);
 }
@@ -578,27 +651,27 @@ function updateStatus(st) {
   const thinking = $('thinking');
   thinking.classList.toggle('hidden', !st.thinking || st.over || S.reviewActive);
   if (S.reviewActive) {
-    line.textContent = `Review · půltah ${S.reviewPly}`;
+    line.textContent = `${t('review', 'Review')} · ${t('ply', 'ply')} ${S.reviewPly}`;
     return;
   }
   if (st.over) {
-    const result = st.result === '1-0' ? '1–0 (bílý)'
-      : st.result === '0-1' ? '0–1 (černý)'
-        : st.result === '1/2-1/2' ? '½–½' : (st.result || 'konec');
+    const result = st.result === '1-0' ? `1–0 (${t('white', 'white')})`
+      : st.result === '0-1' ? `0–1 (${t('black', 'black')})`
+        : st.result === '1/2-1/2' ? '½–½' : (st.result || t('game_over', 'over'));
     let reason = '';
-    if (st.flagged) reason = ` · čas vypršel (${st.flagged === 'white' ? 'bílý' : 'černý'})`;
-    else if (st.resigned) reason = ' · vzdání';
-    else if (st.result === '1/2-1/2') reason = ' · remíza';
-    else reason = ' · mat';
-    line.textContent = `Konec: ${result}${reason}`;
+    if (st.flagged) reason = ` · ${t('time_out', 'time out')} (${t(st.flagged, st.flagged)})`;
+    else if (st.resigned) reason = ` · ${t('resigned', 'resignation')}`;
+    else if (st.result === '1/2-1/2') reason = ` · ${t('draw', 'draw')}`;
+    else reason = ` · ${t('checkmate', 'checkmate')}`;
+    line.textContent = `${t('end', 'End')}: ${result}${reason}`;
     return;
   }
   if (st.thinking) {
-    line.textContent = 'Stockfish přemýšlí…';
+    line.textContent = t('thinking', 'Stockfish is thinking…');
   } else if (st.turn === st.my_color) {
-    line.textContent = 'Jsi na tahu.';
+    line.textContent = t('your_turn', 'Your turn.');
   } else {
-    line.textContent = 'Na tahu je soupeř.';
+    line.textContent = t('opponent_turn', 'The opponent is to move.');
   }
 }
 
@@ -609,8 +682,9 @@ function updateButtons(st) {
   $('resignBtn').disabled = Boolean(st.over);
   $('reviewBtn').disabled = !st.over || st.review_status === 'running'
     || Boolean(S.reviewBusy);
-  $('reviewBtn').textContent = S.reviewActive ? 'Zavřít review'
-    : (S.review ? 'Zobrazit review' : 'Analyzovat partii');
+  $('reviewBtn').textContent = S.reviewActive ? t('close_review', 'Close review')
+    : (S.review ? t('show_review', 'Show review')
+      : t('analyse', 'Analyse the game'));
 }
 
 function updateSideLabels(st) {
@@ -619,7 +693,7 @@ function updateSideLabels(st) {
   const bottomColor = S.orientation;
   const name = (color) => (color === st.my_color
     ? st.player
-    : (st.imported ? (st.opponent || 'soupeř')
+    : (st.imported ? (st.opponent || t('opponent', 'opponent'))
       : `Stockfish (lvl ${st.level})`));
   $('nameTop').textContent = name(topColor);
   $('nameBottom').textContent = name(bottomColor);
@@ -949,7 +1023,7 @@ function openPromo(from, to, color, options = {}) {
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.piece = piece;
-    button.title = { q: 'Dáma', r: 'Věž', b: 'Střelec', n: 'Jezdec' }[piece];
+    button.title = t(`promotion_${piece}`, { q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' }[piece]);
     const img = document.createElement('img');
     img.src = pieceSrc(color + piece);
     img.alt = piece;
@@ -1052,7 +1126,8 @@ async function sendMove(uci) {
     applyState(st);
   } catch (error) {
     playSound('illegal');
-    showToast((error.data && error.data.error) || error.message || 'Tah se nepovedl');
+    showToast((error.data && error.data.error) || error.message
+      || t('toast_move_failed', 'The move failed.'));
     if (error.data && error.data.state) {
       S.forceRender = true;
       applyState(error.data.state);
@@ -1092,9 +1167,9 @@ async function poll() {
 /* ── imported games (the bot's journals and stored games) ─────────────── */
 
 const EVAL_SOURCE = {
-  journal: 'eval z deníku',
-  review: 'eval z uložené partie',
-  engine: 'dopočítáno Stockfishem',
+  journal: t('eval_journal', 'eval from the journal'),
+  review: t('eval_stored', 'eval from the stored game'),
+  engine: t('eval_engine', 'recomputed by Stockfish'),
 };
 
 function insightText(insight) {
@@ -1126,12 +1201,12 @@ function renderInsight() {
   }
   const head = document.createElement('div');
   head.className = 'rv-insight-head';
-  head.textContent = 'Model si o soupeři myslí…';
+  head.textContent = t('model_thinks', 'The model thinks about the opponent…');
   const body = document.createElement('div');
   body.textContent = text;
   const foot = document.createElement('div');
   foot.className = 'muted small';
-  foot.textContent = 'read-only data z bota (.chess_opponent_model.json)';
+  foot.textContent = t('insight_foot', 'read-only data from the bot (.chess_opponent_model.json)');
   host.append(head, body, foot);
   host.classList.remove('hidden');
 }
@@ -1143,43 +1218,98 @@ function renderLibrary(rows) {
   if (!rows.length) {
     const empty = document.createElement('p');
     empty.className = 'muted small';
-    empty.textContent = 'Zatím nic. Vlož cestu k deníku bota a dej Import.';
+    empty.textContent = t('no_imports', 'Nothing here yet.');
     host.appendChild(empty);
     return;
   }
   for (const row of rows) {
-    const item = document.createElement('button');
+    const item = document.createElement('div');
     item.className = 'lib-row';
     item.dataset.gid = row.id;
+    item.setAttribute('role', 'button');
+    item.tabIndex = 0;
     if (S.gid === row.id) item.classList.add('active');
+    const body = document.createElement('span');
+    body.className = 'lib-body';
     const left = document.createElement('span');
     left.className = 'lib-main';
-    left.textContent = `${row.result || '*'} · ${row.moves || 0} tahů`;
+    const kind = row.kind === 'web'
+      ? (row.over ? row.result || '*' : t('resume', 'Resume'))
+      : (row.result || '*');
+    left.textContent = `${kind} · ${row.moves || 0} ${t('moves_word', 'plies')}`;
+    const who = document.createElement('span');
+    who.className = 'lib-opp muted small';
+    if (row.kind === 'web') {
+      who.textContent = [`${t('stockfish', 'Stockfish')} L${row.level || 8}`,
+        row.time_control].filter(Boolean).join(' · ');
+    } else {
+      who.textContent = [row.opponent || t('opponent', 'opponent'),
+        row.time_control].filter(Boolean).join(' · ');
+    }
+    body.append(left, who);
     const right = document.createElement('span');
     right.className = 'lib-meta';
     const accuracy = row.accuracy === null || row.accuracy === undefined
       ? '—' : `${Number(row.accuracy).toFixed(1)} %`;
     right.textContent = [row.date, accuracy].filter(Boolean).join(' · ');
-    const who = document.createElement('span');
-    who.className = 'lib-opp muted small';
-    who.textContent = [row.opponent || 'soupeř', row.time_control]
-      .filter(Boolean).join(' · ');
-    const body = document.createElement('span');
-    body.className = 'lib-body';
-    body.append(left, who);
     item.append(body, right);
-    item.addEventListener('click', () => openImported(row.id));
+    if (row.kind === 'web') {
+      const del = document.createElement('button');
+      del.className = 'icon-btn small lib-del';
+      del.title = t('delete', 'Delete');
+      del.textContent = '×';
+      del.addEventListener('click', (event) => {
+        event.stopPropagation();
+        deleteGame(row.id);
+      });
+      item.appendChild(del);
+    }
+    const open = () => {
+      if (row.kind === 'web') openWebGame(row.id);
+      else openImported(row.id);
+    };
+    item.addEventListener('click', open);
+    item.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        open();
+      }
+    });
     host.appendChild(item);
   }
+}
+
+function libraryRows(data) {
+  const web = Array.isArray(data.web) ? data.web.slice() : [];
+  const imported = Array.isArray(data.games) ? data.games.slice() : [];
+  return web.concat(imported);
 }
 
 async function loadGames() {
   try {
     const data = await api('api/games');
-    renderLibrary(data.games || []);
+    renderLibrary(libraryRows(data));
   } catch (error) {
     renderLibrary([]);
-    showToast((error.data && error.data.error) || 'Seznam partií se nenačetl');
+    showToast((error.data && error.data.error)
+      || t('toast_library_failed', 'The game list could not be loaded.'));
+  }
+}
+
+async function deleteGame(gid) {
+  if (!gid) return;
+  if (!window.confirm(t('confirm_delete', 'Delete this game?'))) return;
+  try {
+    await api('api/delete', { method: 'POST', body: { gid } });
+    if (S.gid === gid) {
+      resetGameView();
+      history.replaceState(null, '', location.pathname + location.search);
+      showSetup();
+    }
+    await loadGames();
+  } catch (error) {
+    showToast((error.data && error.data.error)
+      || t('toast_delete_failed', 'Delete failed.'));
   }
 }
 
@@ -1187,7 +1317,7 @@ async function importGame() {
   const field = $('importPath');
   const path = field.value.trim();
   if (!path) {
-    showToast('Vlož cestu k deníku nebo partii');
+    showToast(t('toast_import_missing', 'Enter a journal or game path.'));
     field.focus();
     return;
   }
@@ -1195,14 +1325,46 @@ async function importGame() {
   try {
     const data = await api('api/import', { method: 'POST', body: { path } });
     field.value = '';
-    showToast(`Importováno: ${data.game ? data.game.moves : 0} tahů`);
+    showToast(`${t('toast_import_ok', 'Imported')}: ${data.game ? data.game.moves : 0}`);
     await loadGames();
     await openImported(data.gid);
   } catch (error) {
-    showToast((error.data && error.data.error) || 'Import se nepovedl', 6000);
+    showToast((error.data && error.data.error)
+      || t('toast_import_failed', 'Import failed.'), 6000);
   } finally {
     $('importBtn').disabled = false;
   }
+}
+
+async function openWebGame(gid) {
+  if (!gid) return;
+  if (S.reviewActive) closeReview();
+  stopPolling();
+  S.review = null;
+  S.reviewBusy = false;
+  let st;
+  try {
+    st = await api(`api/state?gid=${encodeURIComponent(gid)}`);
+  } catch (error) {
+    if (error.status === 404) {
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+    showToast((error.data && error.data.error)
+      || t('toast_game_failed', 'The game could not be opened.'));
+    return;
+  }
+  S.playedUci = new Set((st.moves || []).map((move) => move.uci));
+  S.st = null; // a different game: never tween from the current position
+  S.orientation = st.my_color === 'black' ? 'black' : 'white';
+  buildSquares();
+  applyState(st);
+  S.gid = st.gid;
+  history.replaceState(null, '', `#g=${encodeURIComponent(st.gid)}`);
+  hideSetup();
+  hideAuth();
+  startPolling();
+  tickClocks();
+  renderLibrarySnapshot();
 }
 
 async function openImported(gid) {
@@ -1215,7 +1377,8 @@ async function openImported(gid) {
   try {
     st = await api(`api/state?gid=${encodeURIComponent(gid)}`);
   } catch (error) {
-    showToast((error.data && error.data.error) || 'Partii nelze otevřít');
+    showToast((error.data && error.data.error)
+      || t('toast_game_failed', 'The game could not be opened.'));
     return;
   }
   S.st = null; // a different game: never tween from the current position
@@ -1236,6 +1399,27 @@ function renderLibrarySnapshot() {
 
 /* ── review ────────────────────────────────────────────────────────────── */
 
+async function downloadPgn(event) {
+  event.preventDefault();
+  if (!S.gid) return;
+  const headers = S.authToken ? { Authorization: `Bearer ${S.authToken}` } : {};
+  try {
+    const response = await fetch(`api/pgn?gid=${encodeURIComponent(S.gid)}`, { headers });
+    if (!response.ok) throw new Error(String(response.status));
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `chess-coach-${S.gid}.pgn`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    showToast(t('toast_pgn_failed', 'The PGN could not be downloaded.'));
+  }
+}
+
 async function openReview() {
   if (!S.gid || !S.st || S.reviewBusy) return;
   $('reviewPanel').classList.remove('hidden');
@@ -1246,7 +1430,7 @@ async function openReview() {
   }
   S.reviewBusy = true;
   $('rvAcc').textContent = '—';
-  $('rvSub').textContent = 'Analyzuji partii…';
+  $('rvSub').textContent = t('analysing', 'Analysing…');
   $('rvCounts').replaceChildren();
   $('rvWorst').replaceChildren();
   $('rvProgress').classList.remove('hidden');
@@ -1256,7 +1440,8 @@ async function openReview() {
     setTimeout(pollReview, 250);
   } catch (error) {
     S.reviewBusy = false;
-    showToast((error.data && error.data.error) || 'Review se nepovedl');
+    showToast((error.data && error.data.error)
+      || t('toast_review_failed', 'The review failed.'));
     $('rvProgress').classList.add('hidden');
     $('reviewPanel').classList.add('hidden');
   }
@@ -1277,7 +1462,7 @@ async function pollReview() {
     if (data.status === 'error') {
       S.reviewBusy = false;
       $('rvProgress').classList.add('hidden');
-      showToast(data.error || 'Review selhal');
+      showToast(data.error || t('toast_review_failed', 'The review failed.'));
       return;
     }
     if (data.report) {
@@ -1289,7 +1474,8 @@ async function pollReview() {
   } catch (error) {
     S.reviewBusy = false;
     $('rvProgress').classList.add('hidden');
-    showToast((error.data && error.data.error) || 'Review selhal');
+    showToast((error.data && error.data.error)
+      || t('toast_review_failed', 'The review failed.'));
   }
 }
 
@@ -1304,7 +1490,7 @@ function renderReview(report) {
   if (source) {
     $('rvSub').textContent += ` · ${source}`;
     if (report.sampling === 'our_turn') {
-      $('rvSub').textContent += ' (eval před tvými tahy)';
+      $('rvSub').textContent += ` (${t('eval_before', 'eval before your moves')})`;
     }
   }
   renderInsight();
@@ -1312,8 +1498,8 @@ function renderReview(report) {
   const hasBest = (report.plies || []).some((ply) => ply.best_uci);
   if (hint) {
     hint.textContent = hasBest
-      ? 'zelená = nejlepší · červená = sehráno'
-      : 'modrá = sehráno · deník nemá uloženou alternativu';
+      ? t('review_hint', 'green = best · red = played')
+      : t('hint_no_alt', 'blue = played · the journal has no stored alternative');
   }
 
   const counts = report.counts || {};
@@ -1338,7 +1524,7 @@ function renderReview(report) {
   if (!(report.worst || []).length) {
     const none = document.createElement('div');
     none.className = 'muted small';
-    none.textContent = 'Žádné chyby — čistá partie.';
+    none.textContent = t('no_mistakes', 'No mistakes — a clean game.');
     worst.appendChild(none);
   } else {
     for (const item of report.worst) {
@@ -1422,7 +1608,7 @@ function jumpToPly(ply) {
 
   let where = `${target} / ${total}`;
   if (!last) {
-    where += ' · výchozí pozice';
+    where += ` · ${t('start_position', 'starting position')}`;
   } else {
     where += ` · ${last.san}`;
     if (last.verdict) where += ` · ${labelOf(last.verdict)}`;
@@ -1616,11 +1802,11 @@ async function startGame() {
   const base = Math.round(Number($('baseMin').value) * 60);
   const inc = Math.round(Number($('incSec').value));
   if (!Number.isFinite(base) || base < 10 || base > 10800) {
-    showToast('Základ musí být 10 s – 180 min.');
+    showToast(t('toast_base_invalid', 'Base time must be 10 s – 180 min.'));
     return;
   }
   if (!Number.isFinite(inc) || inc < 0 || inc > 180) {
-    showToast('Přírůstek musí být 0–180 s.');
+    showToast(t('toast_inc_invalid', 'Increment must be 0–180 s.'));
     return;
   }
   S.setup.base = base;
@@ -1649,10 +1835,12 @@ async function startGame() {
     buildSquares();
     applyState(st);
     hideSetup();
+    history.replaceState(null, '', `#g=${encodeURIComponent(st.gid)}`);
     startPolling();
     tickClocks();
   } catch (error) {
-    showToast((error.data && error.data.error) || error.message || 'Start selhal');
+    showToast((error.data && error.data.error) || error.message
+      || t('toast_start_failed', 'The game could not start.'));
   }
 }
 
@@ -1661,12 +1849,19 @@ async function applyLanguage(lang) {
     const out = await api('api/settings', { method: 'POST', body: { lang } });
     S.lang = out.lang;
     S.labels = out.labels || {};
+    S.ui = out.ui || {};
     $('langSelect').value = S.lang;
+    applyI18n();
     S.moveSig = '';
-    if (S.st) renderMoves(S.st.moves);
+    if (S.st) {
+      renderMoves(S.st.moves);
+      renderCoach(S.st);
+      updateStatus(S.st);
+    }
     if (S.review) renderReview(S.review);
   } catch (error) {
-    showToast((error.data && error.data.error) || 'Jazyk se nepodařilo změnit');
+    showToast((error.data && error.data.error)
+      || t('toast_lang_failed', 'The language could not be changed.'));
   }
 }
 
@@ -1710,7 +1905,8 @@ function savePrefs() {
       soundOn: S.soundOn,
       animSpeed: S.animSpeed,
       evalVisible: S.evalVisible,
-      setup: S.setup
+      setup: S.setup,
+      authToken: S.authToken
     }));
   } catch (error) { /* private mode */ }
 }
@@ -1727,6 +1923,9 @@ function loadPrefs() {
       S.animSpeed = prefs.animSpeed;
     }
     if (typeof prefs.evalVisible === 'boolean') S.evalVisible = prefs.evalVisible;
+    if (typeof prefs.authToken === 'string' && prefs.authToken) {
+      S.authToken = prefs.authToken;
+    }
     if (prefs.setup && typeof prefs.setup === 'object') {
       S.setup = { ...S.setup, ...prefs.setup };
     }
@@ -1799,6 +1998,22 @@ function wire() {
   $('startBtn').addEventListener('click', startGame);
   $('newBtn').addEventListener('click', showSetup);
   $('setupCancel').addEventListener('click', hideSetup);
+  $('authBtn').addEventListener('click', submitAuth);
+  $('authToken').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') submitAuth();
+  });
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    S.installEvent = event;
+    $('installBtn').classList.remove('hidden');
+  });
+  $('installBtn').addEventListener('click', async () => {
+    if (!S.installEvent) return;
+    S.installEvent.prompt();
+    try { await S.installEvent.userChoice; } catch (error) { /* ignored */ }
+    S.installEvent = null;
+    $('installBtn').classList.add('hidden');
+  });
 
   $('importBtn').addEventListener('click', importGame);
   $('libRefresh').addEventListener('click', loadGames);
@@ -1904,7 +2119,8 @@ function wire() {
       const st = await api('api/takeback', { method: 'POST', body: { gid: S.gid } });
       applyState(st);
     } catch (error) {
-      showToast((error.data && error.data.error) || 'Vzetí tahu zpět selhalo');
+      showToast((error.data && error.data.error)
+        || t('toast_takeback_failed', 'Takeback failed.'));
     } finally {
       S.busy = false;
       updateButtons(S.st);
@@ -1913,13 +2129,14 @@ function wire() {
 
   $('resignBtn').addEventListener('click', async () => {
     if (!S.gid || S.busy) return;
-    if (!window.confirm('Vzdát partii?')) return;
+    if (!window.confirm(t('confirm_resign', 'Resign the game?'))) return;
     S.busy = true;
     try {
       const st = await api('api/resign', { method: 'POST', body: { gid: S.gid } });
       applyState(st);
     } catch (error) {
-      showToast((error.data && error.data.error) || 'Vzdání selhalo');
+      showToast((error.data && error.data.error)
+        || t('toast_resign_failed', 'Resignation failed.'));
     } finally {
       S.busy = false;
     }
@@ -1929,6 +2146,7 @@ function wire() {
     if (S.reviewActive) closeReview();
     else openReview();
   });
+  $('pgnLink').addEventListener('click', downloadPgn);
   $('rvClose').addEventListener('click', closeReview);
   $('rvPrev').addEventListener('click', () => jumpToPly(S.reviewPly - 1));
   $('rvNext').addEventListener('click', () => jumpToPly(S.reviewPly + 1));
@@ -1968,6 +2186,15 @@ function wire() {
 
 /* ── boot ──────────────────────────────────────────────────────────────── */
 
+async function bootRoute() {
+  const match = /(?:^|[#&])g=([A-Za-z0-9_-]+)/.exec(location.hash || '');
+  if (match) {
+    await openWebGame(match[1]);
+    return;
+  }
+  showSetup();
+}
+
 async function init() {
   loadPrefs();
   buildSquares();
@@ -1990,20 +2217,38 @@ async function init() {
   tickClocks();
   try {
     const settings = await api('api/settings');
-    S.lang = settings.lang;
+    S.lang = settings.lang || S.lang;
     S.labels = settings.labels || {};
+    S.ui = settings.ui || {};
+    S.authRequired = Boolean(settings.auth_required);
     $('langSelect').value = S.lang;
+    applyI18n();
   } catch (error) {
     /* an older server without /api/settings: stay Czech */
   }
-  showSetup();
+  if (S.authRequired && !S.authToken) {
+    showAuth();
+  } else {
+    await bootRoute();
+  }
   await loadThemes();
-  loadGames();
+  if (!S.authRequired || S.authToken) loadGames();
   try {
     const health = await api('api/health');
-    if (!health.engine_present) showToast('Stockfish nenalezen — nastav COACH_STOCKFISH.', 8000);
+    if (!health.engine_present) {
+      showToast(t('toast_stockfish_missing',
+        'Stockfish was not found — set COACH_STOCKFISH.'), 8000);
+    }
   } catch (error) { /* server still shows its own error */ }
   setInterval(tickClocks, 100);
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => { /* http on LAN */ });
+  }
+  window.addEventListener('hashchange', () => {
+    if (!S.authRequired || S.authToken) {
+      bootRoute();
+    }
+  });
 }
 
 document.addEventListener('DOMContentLoaded', init);

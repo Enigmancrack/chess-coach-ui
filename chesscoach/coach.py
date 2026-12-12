@@ -21,12 +21,12 @@ from typing import Any
 
 import chess
 
-import i18n
-import importer
-import review
-import rules
-from data import default_store
-from engine import DEFAULT_STOCKFISH, StockfishEngine
+from . import i18n
+from . import importer
+from . import review
+from . import rules
+from .storage import default_store
+from .engine import DEFAULT_STOCKFISH, StockfishEngine
 
 STOCKFISH: str = os.environ.get("COACH_STOCKFISH") or DEFAULT_STOCKFISH
 

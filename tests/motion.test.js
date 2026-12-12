@@ -2,7 +2,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const M = require('../static/motion.js');
+const M = require('../chesscoach/static/motion.js');
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
 const FILES = 'abcdefgh';

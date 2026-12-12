@@ -35,7 +35,7 @@ když je port už obsazený.
 Ruční start serveru s anglickým koučem:
 
 ```bash
-python3 server.py --port 8770 --lang en
+python3 -m chesscoach.server --port 8770 --lang en
 ```
 
 ## 2. První partie
@@ -138,17 +138,17 @@ Totéž z terminálu:
 
 ```bash
 COACH_JOURNAL_DIR=~/.chess_bot_journals COACH_DATA_DIR=~/.chess_coach_games \
-  python3 coach.py import ~/.chess_bot_journals/demo.done.jsonl
-python3 coach.py games
+  python3 -m chesscoach.coach import ~/.chess_bot_journals/demo.done.jsonl
+python3 -m chesscoach.coach games
 ```
 
 ## 8. Hraní a review v terminálu
 
 ```bash
-python3 coach.py play --level 4 --player demo          # česky (výchozí)
-python3 coach.py play --level 4 --player demo --lang en
-COACH_LANG=en python3 coach.py review                  # trvalý výchozí jazyk
-python3 coach.py review --lang cs
+python3 -m chesscoach.coach play --level 4 --player demo          # česky (výchozí)
+python3 -m chesscoach.coach play --level 4 --player demo --lang en
+COACH_LANG=en python3 -m chesscoach.coach review                  # trvalý výchozí jazyk
+python3 -m chesscoach.coach review --lang cs
 ```
 
 `play` vypíše desku, přijímá SAN (`Nf3`) i UCI (`g1f3`) a končí na `quit`;

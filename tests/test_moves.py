@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import chess
 
-import rules
-from game import Game
+import chesscoach.rules as rules
+from chesscoach.game import Game
 
 
 def test_stray_promotion_letter_on_queen_capture_is_stripped():

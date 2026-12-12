@@ -6,8 +6,8 @@ from typing import Any
 import chess
 import pytest
 
-import i18n
-import review
+import chesscoach.i18n as i18n
+import chesscoach.review as review
 
 
 def flatten(catalog: Any) -> set[str]:
@@ -115,7 +115,7 @@ def test_advice_is_localized():
 
 
 def test_coach_cli_switches_language(monkeypatch, tmp_path, capsys):
-    import coach
+    import chesscoach.coach as coach
 
     monkeypatch.delenv("COACH_LANG", raising=False)
     monkeypatch.setenv("COACH_DATA_DIR", str(tmp_path))

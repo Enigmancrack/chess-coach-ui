@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-STATIC = ROOT / "static"
+STATIC = ROOT / "chesscoach" / "static"
 
 
 def run_node(*args: str) -> subprocess.CompletedProcess:
@@ -39,7 +39,7 @@ def test_motion_unit_suite_is_green():
 def test_animation_preference_values_reach_the_browser():
     proc = run_node(
         "-e",
-        "process.stdout.write(String(require('./static/motion.js').animationMs('normal')))",
+        "process.stdout.write(String(require('./chesscoach/static/motion.js').animationMs('normal')))",
     )
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout == "250"

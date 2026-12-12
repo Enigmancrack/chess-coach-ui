@@ -615,3 +615,38 @@ main {
   .board-wrap { width: 94vw; }
   .ptime { font-size: 19px; }
 }
+
+/* ── 1.0: resumable games, auth, install ─────────────────────────────── */
+.lib-row { cursor: pointer; }
+.lib-del {
+  flex: 0 0 auto;
+  margin-left: 2px;
+  opacity: .55;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+}
+.lib-del:hover { opacity: 1; color: var(--red); }
+#authToken {
+  width: 100%;
+  padding: 9px 10px;
+  font-family: inherit;
+  font-size: 14px;
+}
+@media (max-width: 980px) {
+  .topbar { flex-wrap: wrap; }
+  .actions { flex-wrap: wrap; }
+}
+@media (max-width: 560px) {
+  .topbar { gap: 6px; padding: calc(8px + env(safe-area-inset-top)) 10px 8px; }
+  .brand { font-size: 15px; }
+  .icon-btn, .chip, .ghost, .primary { min-height: 40px; }
+  .actions button { flex: 1 1 100%; }
+  .setup { max-height: calc(100dvh - 24px); padding: 16px; }
+  .overlay { padding: 10px; }
+  .lib-opp { max-width: 130px; }
+}
+@supports (height: 100dvh) {
+  html, body { min-height: 100dvh; }
+  .overlay { height: 100dvh; }
+}

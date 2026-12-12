@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import threading
 
-from game import Game
+from chesscoach.game import Game
 
 
 def test_takeback_white_removes_both_plies(fake_engine):

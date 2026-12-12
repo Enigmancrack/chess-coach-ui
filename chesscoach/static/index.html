@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f1d1b">
+<meta name="description" content="Local chess board, coach and post-game review backed by Stockfish.">
+<title>Chess Coach</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand"><span class="logo">♞</span><span>Chess Coach</span></div>
+  <div class="who" id="who" data-i18n="local_stockfish">lokální · Stockfish</div>
+  <div class="spacer"></div>
+  <label class="field compact"><span data-i18n="board">Deska</span> <select id="boardTheme"></select></label>
+  <label class="field compact"><span data-i18n="pieces">Figury</span> <select id="pieceTheme"></select></label>
+  <label class="field compact"><span data-i18n="sound">Zvuk</span> <select id="soundTheme">
+    <option value="default" data-i18n="sound_default">default</option>
+    <option value="beat" data-i18n="sound_beat">beat</option>
+  </select></label>
+  <label class="field compact"><span data-i18n="animation">Animace</span> <select id="animSpeed">
+    <option value="default" data-i18n="animate_default">výchozí 200 ms</option>
+    <option value="none" data-i18n="animate_none">žádná</option>
+    <option value="fast" data-i18n="animate_fast">rychlá</option>
+    <option value="normal" data-i18n="animate_normal">normální</option>
+    <option value="slow" data-i18n="animate_slow">pomalá</option>
+  </select></label>
+  <label class="field compact"><span data-i18n="language">Jazyk</span> <select id="langSelect">
+    <option value="cs">Čeština</option>
+    <option value="en">English</option>
+  </select></label>
+  <button id="soundBtn" class="icon-btn" data-i18n-title="sound_toggle" title="Zapnout / vypnout zvuk">🔊</button>
+  <button id="evalBtn" class="icon-btn" data-i18n-title="eval_toggle" title="Skrýt / zobrazit eval bar">≈</button>
+  <button id="flipBtn" class="icon-btn" data-i18n-title="flip_board" title="Otočit desku">⇅</button>
+  <button id="installBtn" class="ghost small hidden" data-i18n="install_app">Nainstalovat</button>
+  <button id="newBtn" class="primary" data-i18n="new_game">Nová partie</button>
+</header>
+
+<main>
+  <div class="board-col">
+    <div class="eval-wrap" id="evalWrap">
+      <div class="evalbar" id="evalBar"><div class="eval-zero" id="evalZero"></div></div>
+      <div class="eval-label" id="evalLabel">0.0</div>
+    </div>
+
+    <div class="board-stack">
+      <div class="clockbar" id="clockTop">
+        <span class="pname" id="nameTop">Stockfish</span>
+        <span class="ptime" id="timeTop">10:00</span>
+      </div>
+
+      <div class="board-wrap" id="boardWrap">
+        <div class="board-img" id="boardImg"></div>
+        <div class="squares" id="squares"></div>
+        <div class="pieces" id="pieces"></div>
+        <svg class="arrows" id="arrows" viewBox="0 0 8 8" preserveAspectRatio="none"></svg>
+        <div class="promo hidden" id="promo"></div>
+        <div class="thinking hidden" id="thinking" data-i18n="thinking">Stockfish přemýšlí…</div>
+      </div>
+
+      <div class="clockbar" id="clockBottom">
+        <span class="pname" id="nameBottom">Ty</span>
+        <span class="ptime" id="timeBottom">10:00</span>
+      </div>
+    </div>
+  </div>
+
+  <aside class="side">
+    <section class="card coach-card">
+      <div class="card-head"><h2 data-i18n="coach">Kouč</h2><span class="tag" id="modeTag">Trénink</span></div>
+      <div id="coachBody" class="coach-body" data-i18n="no_moves">Zahraj tah na desce.</div>
+    </section>
+
+    <section class="card moves-card">
+      <div class="card-head"><h2 data-i18n="moves">Tahy</h2><span class="muted" id="moveCount"></span></div>
+      <div id="moveList" class="move-list"></div>
+    </section>
+
+    <section class="card lib-card">
+      <div class="card-head">
+        <h2 data-i18n="bot_games">Partie</h2>
+        <span class="tag" id="libCount">0</span>
+      </div>
+      <div class="lib-import">
+        <input id="importPath" type="text" spellcheck="false"
+               data-i18n-placeholder="import_placeholder"
+               placeholder="~/.chess_bot_journals/123456.done.jsonl">
+        <button id="importBtn" class="ghost small" data-i18n="import_label">Import</button>
+        <button id="libRefresh" class="icon-btn small" data-i18n-title="refresh" title="Obnovit seznam">⟳</button>
+      </div>
+      <div id="libList" class="lib-list">
+        <p class="muted small" data-i18n="loading">Načítám…</p>
+      </div>
+    </section>
+
+    <div class="actions">
+      <button id="takebackBtn"><span data-i18n="takeback">↶ Vzít tah zpět</span></button>
+      <button id="reviewBtn" class="primary" disabled data-i18n="analyse">Analyzovat partii</button>
+    </div>
+    <button id="resignBtn" class="ghost danger" data-i18n="resign">Vzdát partii</button>
+    <div class="status" id="statusLine"></div>
+  </aside>
+
+  <section class="card review-card hidden" id="reviewPanel">
+    <div class="review-head">
+      <div>
+        <div class="review-acc" id="rvAcc">—</div>
+        <div class="muted" id="rvSub" data-i18n="accuracy">Přesnost</div>
+      </div>
+      <button id="rvClose" class="icon-btn" data-i18n-title="close_review" title="Zavřít review">✕</button>
+    </div>
+
+    <div id="rvInsight" class="rv-insight hidden"></div>
+
+    <div id="rvCounts" class="review-counts"></div>
+
+    <div class="graph-wrap"><canvas id="rvGraph"></canvas></div>
+    <div class="review-hint" id="rvHint" data-i18n="review_hint">zelená = nejlepší · červená = sehráno</div>
+
+    <div class="review-nav">
+      <button id="rvPrev" class="icon-btn" data-i18n-title="prev_ply" title="Předchozí půltah">←</button>
+      <span id="rvWhere">—</span>
+      <button id="rvNext" class="icon-btn" data-i18n-title="next_ply" title="Další půltah">→</button>
+      <span class="spacer"></span>
+      <a id="pgnLink" class="btn small" href="#" download>PGN</a>
+    </div>
+
+    <div class="worst" id="rvWorst"></div>
+
+    <div class="rv-progress hidden" id="rvProgress">
+      <div class="bar"><div id="rvProgressBar"></div></div>
+      <span id="rvProgressText" data-i18n="analysing">Analyzuji…</span>
+    </div>
+  </section>
+</main>
+
+<div class="overlay" id="setupOverlay">
+  <div class="setup">
+    <div class="setup-head">
+      <h1 data-i18n="setup_title">Nová partie</h1>
+      <span class="muted" data-i18n="setup_sub">lokálně, bez internetu</span>
+    </div>
+
+    <label class="lbl" data-i18n="color">Barva</label>
+    <div class="chips" id="colorChips">
+      <button type="button" class="chip on" data-color="white" data-i18n="white">Bílá</button>
+      <button type="button" class="chip" data-color="black" data-i18n="black">Černá</button>
+      <button type="button" class="chip" data-color="random" data-i18n="random">Náhodně</button>
+    </div>
+
+    <label class="lbl"><span data-i18n="time">Tempo</span> <span class="muted" data-i18n="no_bullet">(bez bulletu)</span></label>
+    <div class="chips" id="timeChips">
+      <button type="button" class="chip" data-base="180" data-inc="0">3|0</button>
+      <button type="button" class="chip" data-base="180" data-inc="2">3|2</button>
+      <button type="button" class="chip on" data-base="300" data-inc="0">5|0</button>
+      <button type="button" class="chip" data-base="300" data-inc="5">5|5</button>
+      <button type="button" class="chip" data-base="600" data-inc="0">10|0</button>
+      <button type="button" class="chip" data-base="600" data-inc="5">10|5</button>
+      <button type="button" class="chip" data-base="900" data-inc="10">15|10</button>
+      <button type="button" class="chip" data-base="1800" data-inc="0">30|0</button>
+    </div>
+
+    <div class="custom-time">
+      <label><span data-i18n="base_min">Základ (min)</span> <input id="baseMin" type="number" min="0.5" max="180" step="0.5" value="5"></label>
+      <label><span data-i18n="increment_s">Přírůstek (s)</span> <input id="incSec" type="number" min="0" max="180" step="1" value="0"></label>
+    </div>
+
+    <label class="lbl"><span data-i18n="opponent_level">Úroveň soupeře</span> <output id="levelOut">8</output></label>
+    <input id="levelRange" type="range" min="4" max="16" step="1" value="8">
+
+    <label class="lbl" data-i18n="mode">Režim</label>
+    <div class="chips modes" id="modeChips">
+      <button type="button" class="chip on" data-mode="training"><span data-i18n="training">Trénink</span><small data-i18n="training_hint">okamžitá rada</small></button>
+      <button type="button" class="chip" data-mode="sharp"><span data-i18n="sharp">Ostrá</span><small data-i18n="sharp_hint">bez rad do konce</small></button>
+      <button type="button" class="chip" data-mode="analysis"><span data-i18n="analysis">Analýza</span><small data-i18n="analysis_hint">rady + eval bar</small></button>
+    </div>
+
+    <label class="lbl" data-i18n="name">Jméno</label>
+    <input id="playerName" type="text" maxlength="40" value="me" autocomplete="off">
+
+    <div class="setup-foot">
+      <button id="setupCancel" class="ghost hidden" data-i18n="back_to_game">Zpět do partie</button>
+      <span class="spacer"></span>
+      <button id="startBtn" class="primary big" data-i18n="play">Hrát</button>
+    </div>
+    <div class="muted small" id="setupHint"></div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="authOverlay">
+  <div class="setup">
+    <div class="setup-head">
+      <h1 data-i18n="token_title">Připojení k serveru</h1>
+      <span class="muted" data-i18n="token_hint">Server běží v síti, proto chce přístupový token.</span>
+    </div>
+    <label class="lbl" data-i18n="token_placeholder">Token</label>
+    <input id="authToken" type="password" autocomplete="current-password" spellcheck="false">
+    <div class="setup-foot">
+      <span class="spacer"></span>
+      <button id="authBtn" class="primary big" data-i18n="token_submit">Připojit</button>
+    </div>
+    <div class="muted small" id="authError"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<script src="motion.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

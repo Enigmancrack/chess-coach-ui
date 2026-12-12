@@ -2,9 +2,11 @@
 
 [English](README.md) · **Čeština** · [Deutsch](README.de.md) · [Español](README.es.md)
 
+> Kanonická dokumentace pro 1.0.0 je [README.md](README.md); tento překlad popisuje základní instalaci a ovládání.
+
 Lokální šachovnice, trenér a poherní review ve stylu chess.com nad
 Stockfishem. Vše běží na `127.0.0.1`: žádný účet, žádný cloud, žádný síťový
-požadavek za běhu. Desky, figury a zvuky jsou vendornuté v `static/vendor/`
+požadavek za běhu. Desky, figury a zvuky jsou vendornuté v `chesscoach/static/vendor/`
 (chess.com artwork, jen pro osobní lokální použití). Stejný kód umí importovat
 partie zaznamenané Python botem a zreviewsovat je z botových vlastních evaluací,
 bez přehrávání přes engine.
@@ -21,7 +23,7 @@ bez přehrávání přes engine.
 | Živý trenér | okamžitý odznak (brilliant / great / best / good / book / inaccuracy / mistake / blunder / miss) a jedna věta, co bylo lepší a o kolik centipawnů |
 | Review | přesnost, počty kategorií, průměrná ztráta, nejhorší momenty s nejlepší alternativou, canvas eval graf, šipky nejlepší/sehraný tah, ovládání klávesnicí, export PGN |
 | Import partií bota | čte `~/.chess_bot_journals/*.jsonl` a `~/.chess_coach_games/*.json`; použije uložené evaluace místo opakovaného spouštění Stockfishe; deník začínající v průběhu partie ukotví na zaznamenaný FEN |
-| Terminálový trenér | `coach.py play|review|import|games` pro partii, uložený review, import deníku nebo výpis |
+| Terminálový trenér | `chess-coach-cli play|review|import|games` pro partii, uložený review, import deníku nebo výpis |
 
 ## Rychlý start
 
@@ -34,7 +36,7 @@ python3 -m venv .venv
 
 # Spuštění serveru (blokuje; Ctrl+C ukončí). `./run.sh` dělá totéž
 # se systémovým python3.
-.venv/bin/python server.py --port 8770
+.venv/bin/python -m chesscoach.server --port 8770
 curl -s http://127.0.0.1:8770/api/health
 # {"ok": true, "stockfish": "...", "engine_present": true}
 ```
@@ -42,30 +44,30 @@ curl -s http://127.0.0.1:8770/api/health
 Otevři `http://127.0.0.1:8770`. Jiný host, port nebo Stockfish:
 
 ```bash
-.venv/bin/python server.py --host 127.0.0.1 --port 9000
-COACH_STOCKFISH=/cesta/stockfish .venv/bin/python server.py
+.venv/bin/python -m chesscoach.server --host 127.0.0.1 --port 9000
+COACH_STOCKFISH=/cesta/stockfish .venv/bin/python -m chesscoach.server
 ```
 
 Kontroly:
 
 ```bash
 .venv/bin/python -m pytest -q
-node --check static/app.js
-node --check static/motion.js
+node --check chesscoach/static/app.js
+node --check chesscoach/static/motion.js
 .venv/bin/python tests/e2e_api.py     # celý API průchod, potřebuje Stockfish (~15 s)
 ```
 
 Terminálový trenér:
 
 ```bash
-.venv/bin/python coach.py games
-.venv/bin/python coach.py review
-.venv/bin/python coach.py import ~/.chess_bot_journals/<partie>.done.jsonl
-.venv/bin/python coach.py play --level 8 --player viktor
+.venv/bin/chess-coach-cli games
+.venv/bin/chess-coach-cli review
+.venv/bin/chess-coach-cli import ~/.chess_bot_journals/<partie>.done.jsonl
+.venv/bin/chess-coach-cli play --level 8 --player viktor
 ```
 
 Server odmítne start, pokud Stockfish na cestě není. Statické soubory servíruje
-z `static/`, API je pod `/api/*` a autentizace není, protože vše je jen
+z `chesscoach/static/`, API je pod `/api/*` a autentizace není, protože vše je jen
 loopback.
 
 ## Konfigurace
@@ -85,17 +87,17 @@ loopback.
 
 | Soubor | Role |
 |---|---|
-| `server.py` | stdlib HTTP server, JSON API, statické soubory, životní cyklus her, allowlist pro import |
-| `game.py` | jedna partie: deska, hodiny, bot, takeback, review worker, pohled na importovanou partii |
+| `chesscoach/server.py` | stdlib HTTP server, JSON API, statické soubory, životní cyklus her, allowlist pro import |
+| `chesscoach/game.py` | jedna partie: deska, hodiny, bot, takeback, review worker, pohled na importovanou partii |
 | `rules.py` | legalita, normalizace UCI, flagy tahů, materiál, detekce oběti |
 | `clock.py` | serverové hodiny s injektovatelným časem pro testy |
 | `engine.py` | adaptér na Stockfish (`analyse`, `play`, úrovně 4–16) |
 | `review.py` | klasifikace, accuracy, analýza celé partie, PGN, profil hráče |
 | `importer.py` | parsování deníků a uložených partií, ukotvení v průběhu hry, reuse uložených evaluací |
-| `coach.py` | terminálový klient |
+| `chesscoach/coach.py` | terminálový klient |
 | `i18n.py` | české a anglické texty UI |
-| `data/store.py` | JSON úložiště partií (seam pro pozdější SQLite) |
-| `static/` | `index.html`, `style.css`, `app.js`, `motion.js`, vendornuté assety |
+| `chesscoach/storage.py` | JSON úložiště partií (seam pro pozdější SQLite) |
+| `chesscoach/static/` | `index.html`, `style.css`, `app.js`, `motion.js`, vendornuté assety |
 
 API: `GET /api/health|themes|settings|state|review|pgn|games`,
 `POST /api/new|move|takeback|resign|review|import|settings`. Chyby jsou JSON se
@@ -107,7 +109,7 @@ statusem 400/404/409. `state` vrací FEN, tahy, legální cíle (jen když je na
 | Kontrola | Výsledek |
 |---|---|
 | `python3 -m pytest -q` | **96 prošlo** |
-| `node --check static/app.js`, `static/motion.js` | oba čisté |
+| `node --check chesscoach/static/app.js`, `chesscoach/static/motion.js` | oba čisté |
 | `python3 tests/e2e_api.py` | projde end to end proti skutečnému Stockfishi |
 
 E2E běh projde health, témata (9 desek, 8 sad figur, zvuky `beat`/`default`),

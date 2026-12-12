@@ -6,3 +6,16 @@ venv/
 node_modules/
 *.log
 .DS_Store
+build/
+dist/
+*.egg-info/
+
+# Android build
+android/.gradle/
+android/app/build/
+android/local.properties
+android/app/src/main/python/chesscoach/
+android/app/src/main/python/chess/
+android/app/src/main/jniLibs/
+android/third_party/*
+!android/third_party/.gitkeep

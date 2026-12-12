@@ -9,7 +9,7 @@ the player makes is graded into one of nine categories with an explainable
 centipawn-loss number; after the game the full evaluation curve, accuracy,
 worst moments, arrows and PGN are available, and the same engine can replay
 games recorded by the companion bot. No account, no network, no framework on
-either side — `static/app.js` is hand-written DOM code and the server imports
+either side — `chesscoach/static/app.js` is hand-written DOM code and the server imports
 nothing outside the standard library plus `python-chess`.
 
 ## Invariants (break these and the app is wrong, not just ugly)
@@ -22,7 +22,7 @@ nothing outside the standard library plus `python-chess`.
    client never generates moves. `/api/state` returns `legal: {}` while the
    engine thinks, when the game is over, or when it is not the player's turn.
    Never send an illegal UCI — normalise promotions in `rules.normalise_uci`.
-3. **Animation uses `transform`, never `left/top`.** `static/motion.js` is the
+3. **Animation uses `transform`, never `left/top`.** `chesscoach/static/motion.js` is the
    pure motion layer (tweens, arrow geometry, sound choice); the layout is a
    grid and pieces move by `translate(...)` so a frame never reflows. CSS
    contracts are pinned by `tests/test_motion.py`.
@@ -32,8 +32,9 @@ nothing outside the standard library plus `python-chess`.
    canvas — it must scale with the board and stay crisp.
 5. **i18n keys are not machine values.** Verdict ids (`best`, `blunder`, …),
    UCI/SAN, result codes (`1-0`, `1/2-1/2`), JSON keys and `lang` codes are
-   never translated. Display text lives only in `i18n.py`; the UI receives
-   labels through `/api/settings` and per-move `label`/`text` fields.
+   never translated. Display text lives only in `i18n.py`; the UI receives the
+   whole catalog through `/api/settings` (including the 126-key `ui` section)
+   and per-move `label`/`text` fields. Static chrome is bound with `data-i18n`.
 6. **No Selenium, Playwright, Puppeteer or any online driver.** Verification
    is pytest + `node --check` + `tests/e2e_api.py` (real HTTP, real
    Stockfish). The UI is not driven by a browser automation tool and must not
@@ -43,32 +44,33 @@ nothing outside the standard library plus `python-chess`.
 
 | Path | Owns | Must not |
 |---|---|---|
-| `server.py` | HTTP transport, JSON envelope, game registry (max 40), settings, static files, CLI flags | contain chess rules, grading text or clock maths |
-| `game.py` | one `Game`/`ImportedGame`: board, clock, bot thread, takeback, review worker, state payload | do HTTP, print, or own translations |
-| `rules.py` | legality, UCI normalisation, move flags, material, sacrifice detection | know about HTTP or text |
-| `clock.py` | authoritative per-side time with injectable `now` | talk to the engine |
-| `engine.py` | the single Stockfish process, `analyse`/`play`, level limits | grade moves or format output |
-| `review.py` | classification, accuracy, whole-game analysis, eval curve, PGN headers, optional profile/model glue | do HTTP or hold game state |
-| `i18n.py` | every user-facing string in cs/en + plurals; raises on a missing key | translate ids, SAN or JSON keys |
-| `coach.py` | terminal client (`play`, `review`, `import`, `games`), `--lang` | duplicate grading logic |
-| `importer.py` | read-only bot journals/stored games → record; writes only under `COACH_DATA_DIR/imports` | write into the bot's directories |
-| `data/store.py` | JSON persistence seam (`COACH_DATA_DIR`) | assume a schema beyond `save/load/list/latest` |
-| `static/index.html`, `style.css` | markup and the visual contract (eval bar, badges, review card) | compute positions |
-| `static/app.js` | polling, rendering, input, review UI, language selector | decide legality or clock truth |
-| `static/motion.js` | pure animation/geometry/sound helpers (Node-testable) | touch the DOM beyond the passed elements |
+| `chesscoach/server.py` | HTTP transport, JSON envelope, game registry (max 40), settings, static files, token/origin checks, CLI flags | contain chess rules, grading text or clock maths |
+| `chesscoach/game.py` | one `Game`/`ImportedGame`: board, clock, bot thread, takeback, review worker, snapshot/restore, state payload | do HTTP, print, or own translations |
+| `chesscoach/rules.py` | legality, UCI normalisation, move flags, material, sacrifice detection | know about HTTP or text |
+| `chesscoach/clock.py` | authoritative per-side time with injectable `now` | talk to the engine |
+| `chesscoach/engine.py` | the single Stockfish process, `analyse`/`play`, level limits | grade moves or format output |
+| `chesscoach/review.py` | classification, accuracy, whole-game analysis, eval curve, PGN headers, optional profile/model glue | do HTTP or hold game state |
+| `chesscoach/i18n.py` | every user-facing string in cs/en + plurals; raises on a missing key | translate ids, SAN or JSON keys |
+| `chesscoach/coach.py` | terminal client (`play`, `review`, `import`, `games`), `--lang` | duplicate grading logic |
+| `chesscoach/importer.py` | read-only bot journals/stored games → record; writes only under `COACH_DATA_DIR/imports` | write into the bot's directories |
+| `chesscoach/storage.py` | atomic JSON stores: finished games (`JsonStore`) and resumable web games (`WebGameStore`, `web/<gid>.json`) | assume a schema beyond `save/get/list/delete` |
+| `chesscoach/static/index.html`, `style.css` | markup, `data-i18n` bindings, PWA manifest, visual contract | compute positions |
+| `chesscoach/static/app.js` | polling, rendering, input, review UI, language selector, hash resume, token dialog | decide legality or clock truth |
+| `chesscoach/static/motion.js` | pure animation/geometry/sound helpers (Node-testable) | touch the DOM beyond the passed elements |
+| `chesscoach/static/sw.js` | app-shell cache; never caches `/api/*` | cache game data |
 | `tests/` | pytest suite, motion suite, `e2e_api.py`, shared fake engine/clock | reach the network |
 | `docs/` | tutorial (cs/en), this handoff | drift from the actual UI labels |
 
 ## Tests and what each gate proves
 
 ```bash
-python3 -m pytest -q                 # 96 tests, stdlib + fake engine, no Stockfish needed
+python3 -m pytest                    # 103 tests, stdlib + fake engine, no Stockfish needed
 lsp-diag --no-daemon <file.py>       # pyright diagnostics on every touched module
-node --check static/app.js           # the browser bundle parses
+node --check chesscoach/static/app.js   # plus motion.js and sw.js
 python3 tests/e2e_api.py             # real server + real Stockfish, both colours (~15 s)
 ```
 
-- `pytest` covers move normalisation (including `d1d8q` onto a queen), legal
+- `pytest` covers storage round-trips, token/origin checks, move normalisation (including `d1d8q` onto a queen), legal
   destination exposure only on the player's turn, clock drain/increment/flag,
   takeback for both colours, classification/accuracy/PGN, import shapes and
   path guard, motion constants, catalog completeness, Czech plurals and the
@@ -103,22 +105,16 @@ python3 tests/e2e_api.py             # real server + real Stockfish, both colour
 
 ## Open work and the seams left for it
 
-- **`data/`** — `JsonStore` is deliberately tiny (`save/load/list/latest`);
-  a SQLite store, or drills/spaced repetition, plugs in here without touching
-  `game.py`. Today only the terminal coach persists games; the web keeps at
-  most 40 games in memory.
 - **Drills** — no puzzle/drill mode exists. Keys for it belong in `i18n.py`,
   not in new literals; review categories are already stable ids to build on.
-- **Packaging (`apt`)** — there is no Debian package, service unit or
-  installer; the app assumes a checkout plus Python + Stockfish. A future
-  package should keep `COACH_*` env overrides and the loopback-only default.
-- **UI chrome is Czech** — the coach output, errors, badges and API text are
-  bilingual, but static labels in `index.html`/`app.js` are not translated
-  yet. Extend `/api/settings` rather than hard-coding a second language.
-- **Persistence of web games** — refreshing the tab loses the in-memory game;
-  `data/` is the place to fix that.
-- **Visual polish** — the UI has only been verified syntactically and through
-  the API here, not by a human eye on a device.
+- **Native wrapper** — the PWA works, but a Capacitor/WebView build that points
+  at a LAN server still needs packaging work (icon, splash, token storage).
+- **HTTPS** — plain HTTP is fine on loopback and playable on LAN; service
+  worker installation needs HTTPS. A reverse proxy is the intended path.
+- **One engine lock** — a long review serialises with the next bot move. A
+  second engine process per game is possible but costs RAM.
+- **Visual QA** — still manual; no browser automation is allowed, so check the
+  board, overlays and install prompt by hand on a phone before tagging.
 
 ## Do not
 
@@ -126,20 +122,22 @@ python3 tests/e2e_api.py             # real server + real Stockfish, both colour
   browser dependency; e2e goes through `tests/e2e_api.py`.
 - Do not localize enum values, verdict ids, UCI/SAN, result strings or JSON
   keys — only display text, and only through `i18n.py`.
-- Do not re-download, re-encode or replace `static/vendor/` assets; they are
-  vendored deliberately (chess.com artwork, personal local use) and tests pin
-  their counts.
+- Do not re-download, re-encode or replace `chesscoach/static/vendor/` assets;
+  they are vendored deliberately (chess.com artwork, personal local use).
 - Do not move clock authority or legal-move generation into the browser.
 - Do not animate with `left`/`top` or `setTimeout` frame loops; use the
   transform tweens in `motion.js`.
 - Do not silently fall back to another language when a key is missing — a
   `KeyError` is the intended failure.
-- Do not widen the HTTP surface beyond loopback or add authentication-free
-  file access outside `static/`.
+- Do not add unauthenticated access beyond loopback. LAN mode is token-gated;
+  keep it that way and keep the import allowlist closed.
 
-## Current tree note
+## Snapshot format
 
-`git status` may show local edits to `engine.py` (portable Stockfish lookup
-instead of one hard-coded path) and `run.sh` (foreground start instead of
-`nohup`). They are intentional local improvements; do not revert them while
-working on unrelated features.
+`Game.to_record()` is the persistence contract: `id`, `kind=web`, player,
+colours, mode, level, base/inc, `start_fen`, depths, `moves` (list of dicts with
+`uci`), `records` (string ply keys), clocks, flagged/resigned/over/result, eval,
+engine error, language and the review block. `Game.from_record()` replays legal
+`uci` values, restores clocks from "now" (downtime is not charged), restarts the
+bot if it is its turn, and re-attaches the review report when present. Keep
+`tests/test_production.py` green when touching that shape.

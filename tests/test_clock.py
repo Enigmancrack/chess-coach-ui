@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import threading
 
-from game import Game
+from chesscoach.game import Game
 
 
 def test_clock_charges_the_side_to_move(fake_engine, manual_clock):

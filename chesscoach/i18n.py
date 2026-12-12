@@ -12,7 +12,7 @@ back to another language – a silent fallback would ship half-translated output
 from __future__ import annotations
 
 import os
-from typing import Any, Final, Literal, TypedDict
+from typing import Any, Final, Literal, TypedDict, cast
 
 Lang = Literal["cs", "en"]
 LANGS: Final[tuple[Lang, ...]] = ("cs", "en")
@@ -155,6 +155,136 @@ class CommonText(TypedDict):
     opponent: str
 
 
+class UiText(TypedDict):
+    board: str
+    pieces: str
+    sound: str
+    animation: str
+    language: str
+    sound_toggle: str
+    eval_toggle: str
+    flip_board: str
+    new_game: str
+    local_stockfish: str
+    coach: str
+    moves: str
+    bot_games: str
+    web_games: str
+    imported_games: str
+    import_label: str
+    import_placeholder: str
+    refresh: str
+    loading: str
+    no_imports: str
+    resume: str
+    delete: str
+    takeback: str
+    analyse: str
+    resign: str
+    accuracy: str
+    close_review: str
+    review_hint: str
+    prev_ply: str
+    next_ply: str
+    analysing: str
+    setup_title: str
+    setup_sub: str
+    color: str
+    white: str
+    black: str
+    random: str
+    time: str
+    no_bullet: str
+    base_min: str
+    increment_s: str
+    opponent_level: str
+    mode: str
+    training: str
+    sharp: str
+    analysis: str
+    training_hint: str
+    sharp_hint: str
+    analysis_hint: str
+    name: str
+    back_to_game: str
+    play: str
+    thinking: str
+    your_turn: str
+    opponent_turn: str
+    game_over_hint: str
+    hidden_until_end: str
+    review_after: str
+    no_moves: str
+    you: str
+    stockfish: str
+    opponent: str
+    sharp_note: str
+    draw: str
+    white_wins: str
+    black_wins: str
+    time_out: str
+    resigned: str
+    confirm_resign: str
+    toast_lang_failed: str
+    toast_takeback_failed: str
+    toast_resign_failed: str
+    toast_library_failed: str
+    toast_game_failed: str
+    toast_import_missing: str
+    toast_import_failed: str
+    toast_base_invalid: str
+    toast_inc_invalid: str
+    engine_error: str
+    eval_before: str
+    hint_best: str
+    hint_played: str
+    hint_no_alt: str
+    no_mistakes: str
+    start_position: str
+    model_thinks: str
+    token_title: str
+    token_hint: str
+    token_placeholder: str
+    token_submit: str
+    token_invalid: str
+    token_required: str
+    offline_ready: str
+    install_app: str
+    animate_default: str
+    animate_none: str
+    animate_fast: str
+    animate_normal: str
+    animate_slow: str
+    sound_default: str
+    sound_beat: str
+
+
+    moves_word: str
+    loss: str
+    your_turn_move: str
+    review: str
+    ply: str
+    game_over: str
+    checkmate: str
+    end: str
+    show_review: str
+    confirm_delete: str
+    toast_delete_failed: str
+    toast_move_failed: str
+    promotion_q: str
+    promotion_r: str
+    promotion_b: str
+    promotion_n: str
+    eval_journal: str
+    eval_stored: str
+    eval_engine: str
+    insight_foot: str
+    toast_import_ok: str
+    toast_review_failed: str
+    toast_start_failed: str
+    toast_stockfish_missing: str
+    toast_pgn_failed: str
+
 class Catalog(TypedDict):
     errors: ErrorText
     categories: CategoryText
@@ -163,6 +293,7 @@ class Catalog(TypedDict):
     advice: AdviceText
     insight: InsightText
     cli: CliText
+    ui: UiText
     server: ServerText
     pgn: PgnText
     common: CommonText
@@ -256,7 +387,19 @@ def category_labels(lang: str | None = None) -> dict[str, str]:
             for key in sorted(CategoryText.__required_keys__)}
 
 
-STRINGS["cs"] = {
+def ui_labels(lang: str | None = None) -> dict[str, str]:
+    """Every static UI string, keyed by the key used in `data-i18n`."""
+    catalog = cast(UiText, STRINGS[resolve(lang)]["ui"])
+    return {key: str(value) for key, value in catalog.items()}
+
+
+def plural_forms(lang: str | None = None) -> dict[str, list[str]]:
+    """Word forms for client-side counts; machine plural rules stay here."""
+    catalog = cast(dict[str, list[str]], PLURALS[resolve(lang)])
+    return {name: list(forms) for name, forms in catalog.items()}
+
+
+STRINGS["cs"] = cast(Catalog, {
     "errors": {
         "unknown_game": "neznámá partie",
         "unknown_endpoint": "neznámý endpoint",
@@ -275,6 +418,10 @@ STRINGS["cs"] = {
         "stockfish_missing": "Stockfish nenalezen: {path}",
         "env_hint": "Nastav COACH_STOCKFISH.",
         "unknown_language": "neznámý jazyk: {value}",
+        "unauthorized": "chybí přístupový token",
+        "forbidden": "zamítnuto",
+        "unsupported_media": "čekám JSON",
+        "body_too_large": "požadavek je příliš velký",
     },
     "categories": {
         "brilliant": "Brilantní",
@@ -378,15 +525,144 @@ STRINGS["cs"] = {
         "help_import_file": ".jsonl deník nebo .json partie",
         "help_lang": "jazyk výstupu",
     },
+    "ui": {
+        "board": "Deska",
+        "pieces": "Figury",
+        "sound": "Zvuk",
+        "animation": "Animace",
+        "language": "Jazyk",
+        "sound_toggle": "Zapnout / vypnout zvuk",
+        "eval_toggle": "Skrýt / zobrazit eval bar",
+        "flip_board": "Otočit desku",
+        "new_game": "Nová partie",
+        "local_stockfish": "lokální · Stockfish",
+        "coach": "Kouč",
+        "moves": "Tahy",
+        "bot_games": "Partie bota",
+        "web_games": "Rozehrané",
+        "imported_games": "Importované",
+        "import_label": "Import",
+        "import_placeholder": "~/.chess_bot_journals/123456.done.jsonl",
+        "refresh": "Obnovit seznam",
+        "loading": "Načítám…",
+        "no_imports": "Zatím žádné partie.",
+        "resume": "Pokračovat",
+        "delete": "Smazat",
+        "takeback": "↶ Vzít tah zpět",
+        "analyse": "Analyzovat partii",
+        "resign": "Vzdát partii",
+        "accuracy": "Přesnost",
+        "close_review": "Zavřít review",
+        "review_hint": "zelená = nejlepší · červená = sehráno",
+        "prev_ply": "Předchozí půltah",
+        "next_ply": "Další půltah",
+        "analysing": "Analyzuji…",
+        "setup_title": "Nová partie",
+        "setup_sub": "lokálně, bez internetu",
+        "color": "Barva",
+        "white": "Bílá",
+        "black": "Černá",
+        "random": "Náhodně",
+        "time": "Tempo",
+        "no_bullet": "(bez bulletu)",
+        "base_min": "Základ (min)",
+        "increment_s": "Přírůstek (s)",
+        "opponent_level": "Úroveň soupeře",
+        "mode": "Režim",
+        "training": "Trénink",
+        "sharp": "Ostrá",
+        "analysis": "Analýza",
+        "training_hint": "okamžitá rada",
+        "sharp_hint": "bez rad do konce",
+        "analysis_hint": "rady + eval bar",
+        "name": "Jméno",
+        "back_to_game": "Zpět do partie",
+        "play": "Hrát",
+        "thinking": "Stockfish přemýšlí…",
+        "your_turn": "Jsi na tahu. Vyber figuru a cíl.",
+        "opponent_turn": "Na tahu je soupeř.",
+        "game_over_hint": "Partie skončila. Spusť review.",
+        "hidden_until_end": "Ostrá partie — bez rad do konce.",
+        "review_after": "Vše uvidíš v review po partii.",
+        "no_moves": "Zatím žádné tahy.",
+        "you": "Ty",
+        "stockfish": "Stockfish",
+        "opponent": "soupeř",
+        "sharp_note": "Ostrá partie",
+        "draw": "remíza",
+        "white_wins": "1–0 (bílý)",
+        "black_wins": "0–1 (černý)",
+        "time_out": "čas vypršel ({side})",
+        "resigned": "vzdání",
+        "confirm_resign": "Vzdát partii?",
+        "toast_lang_failed": "Jazyk se nepodařilo změnit",
+        "toast_takeback_failed": "Vzetí tahu zpět selhalo",
+        "toast_resign_failed": "Vzdání selhalo",
+        "toast_library_failed": "Seznam partií se nenačetl",
+        "toast_game_failed": "Partii nelze otevřít",
+        "toast_import_missing": "Vlož cestu k deníku nebo partii",
+        "toast_import_failed": "Import selhal",
+        "toast_base_invalid": "Základ musí být 10 s – 180 min.",
+        "toast_inc_invalid": "Přírůstek musí být 0–180 s.",
+        "engine_error": "engine selhal",
+        "eval_before": "(eval před tvými tahy)",
+        "hint_best": "zelená = nejlepší · červená = sehráno",
+        "hint_played": "modrá = sehráno · deník nemá uloženou alternativu",
+        "hint_no_alt": "deník nemá uloženou alternativu",
+        "no_mistakes": "Žádné chyby — čistá partie.",
+        "start_position": "výchozí pozice",
+        "model_thinks": "Model si o soupeři myslí…",
+        "token_title": "Přístupový token",
+        "token_hint": "Server běží v síti. Vlož token, který vypsal při startu.",
+        "token_placeholder": "token",
+        "token_submit": "Připojit",
+        "token_invalid": "Neplatný token",
+        "token_required": "Je potřeba přístupový token",
+        "offline_ready": "Připraveno offline",
+        "install_app": "Nainstalovat aplikaci",
+        "animate_default": "výchozí 200 ms",
+        "animate_none": "žádná",
+        "animate_fast": "rychlá",
+        "animate_normal": "normální",
+        "animate_slow": "pomalá",
+        "sound_default": "default",
+        "moves_word": "půltahů",
+        "loss": "ztráta",
+        "your_turn_move": "Jsi na tahu. Vyber figuru a cíl.",
+        "review": "Review",
+        "ply": "půltah",
+        "game_over": "konec",
+        "checkmate": "mat",
+        "end": "Konec",
+        "show_review": "Zobrazit review",
+        "confirm_delete": "Smazat tuto partii?",
+        "toast_delete_failed": "Smazání selhalo.",
+        "toast_move_failed": "Tah se nepovedl.",
+        "promotion_q": "Dáma",
+        "promotion_r": "Věž",
+        "promotion_b": "Střelec",
+        "promotion_n": "Jezdec",
+        "eval_journal": "eval z deníku",
+        "eval_stored": "eval z uložené partie",
+        "eval_engine": "dopočítáno Stockfishem",
+        "insight_foot": "read-only data z bota (.chess_opponent_model.json)",
+        "toast_import_ok": "Importováno",
+        "toast_review_failed": "Review se nepovedl",
+        "toast_start_failed": "Start selhal",
+        "toast_stockfish_missing": "Stockfish nenalezen — nastav COACH_STOCKFISH.",
+        "toast_pgn_failed": "PGN se nepodařilo stáhnout.",
+        "sound_beat": "beat",
+    },
     "server": {
         "start": "chess-coach-ui na http://{host}:{port}  (engine {engine})",
         "description": "Lokální šachový kouč",
+        "token": "token: {token}",
     },
     "pgn": {"bot_name": "Stockfish lvl {level}"},
     "common": {"opponent": "soupeř"},
-}
+})
 
-STRINGS["en"] = {
+STRINGS["en"] = cast(Catalog, {
     "errors": {
         "unknown_game": "unknown game",
         "unknown_endpoint": "unknown endpoint",
@@ -405,6 +681,10 @@ STRINGS["en"] = {
         "stockfish_missing": "Stockfish not found: {path}",
         "env_hint": "Set COACH_STOCKFISH.",
         "unknown_language": "unknown language: {value}",
+        "unauthorized": "a token is required",
+        "forbidden": "forbidden",
+        "unsupported_media": "expected JSON",
+        "body_too_large": "request body is too large",
     },
     "categories": {
         "brilliant": "Brilliant",
@@ -509,13 +789,142 @@ STRINGS["en"] = {
         "help_import_file": ".jsonl journal or .json game",
         "help_lang": "output language",
     },
+    "ui": {
+        "board": "Board",
+        "pieces": "Pieces",
+        "sound": "Sound",
+        "animation": "Animation",
+        "language": "Language",
+        "sound_toggle": "Toggle sound",
+        "eval_toggle": "Hide / show the eval bar",
+        "flip_board": "Flip the board",
+        "new_game": "New game",
+        "local_stockfish": "local · Stockfish",
+        "coach": "Coach",
+        "moves": "Moves",
+        "bot_games": "Bot games",
+        "web_games": "In progress",
+        "imported_games": "Imported",
+        "import_label": "Import",
+        "import_placeholder": "~/.chess_bot_journals/123456.done.jsonl",
+        "refresh": "Refresh the list",
+        "loading": "Loading…",
+        "no_imports": "No games yet.",
+        "resume": "Resume",
+        "delete": "Delete",
+        "takeback": "↶ Take back",
+        "analyse": "Analyse game",
+        "resign": "Resign",
+        "accuracy": "Accuracy",
+        "close_review": "Close the review",
+        "review_hint": "green = best · red = played",
+        "prev_ply": "Previous ply",
+        "next_ply": "Next ply",
+        "analysing": "Analysing…",
+        "setup_title": "New game",
+        "setup_sub": "local, no internet",
+        "color": "Colour",
+        "white": "White",
+        "black": "Black",
+        "random": "Random",
+        "time": "Time control",
+        "no_bullet": "(no bullet)",
+        "base_min": "Base (min)",
+        "increment_s": "Increment (s)",
+        "opponent_level": "Opponent level",
+        "mode": "Mode",
+        "training": "Training",
+        "sharp": "Sharp",
+        "analysis": "Analysis",
+        "training_hint": "instant advice",
+        "sharp_hint": "no advice until the end",
+        "analysis_hint": "advice + eval bar",
+        "name": "Name",
+        "back_to_game": "Back to the game",
+        "play": "Play",
+        "thinking": "Stockfish is thinking…",
+        "your_turn": "Your turn. Pick a piece and a target.",
+        "opponent_turn": "The opponent is to move.",
+        "game_over_hint": "The game is over. Run the review.",
+        "hidden_until_end": "Sharp game — no advice until the end.",
+        "review_after": "You will see everything in the review after the game.",
+        "no_moves": "No moves yet.",
+        "you": "You",
+        "stockfish": "Stockfish",
+        "opponent": "opponent",
+        "sharp_note": "Sharp game",
+        "draw": "draw",
+        "white_wins": "1–0 (White)",
+        "black_wins": "0–1 (Black)",
+        "time_out": "time out ({side})",
+        "resigned": "resignation",
+        "confirm_resign": "Resign the game?",
+        "toast_lang_failed": "Could not change the language",
+        "toast_takeback_failed": "Takeback failed",
+        "toast_resign_failed": "Resign failed",
+        "toast_library_failed": "Could not load the game list",
+        "toast_game_failed": "Could not open the game",
+        "toast_import_missing": "Enter a journal or game path",
+        "toast_import_failed": "Import failed",
+        "toast_base_invalid": "Base must be 10 s – 180 min.",
+        "toast_inc_invalid": "Increment must be 0–180 s.",
+        "engine_error": "engine failure",
+        "eval_before": "(eval before your moves)",
+        "hint_best": "green = best · red = played",
+        "hint_played": "blue = played · no stored alternative in the journal",
+        "hint_no_alt": "no stored alternative in the journal",
+        "no_mistakes": "No mistakes — a clean game.",
+        "start_position": "starting position",
+        "model_thinks": "The model thinks this about the opponent…",
+        "token_title": "Access token",
+        "token_hint": "The server is on the network. Paste the token it printed on start.",
+        "token_placeholder": "token",
+        "token_submit": "Connect",
+        "token_invalid": "Invalid token",
+        "token_required": "An access token is required",
+        "offline_ready": "Ready offline",
+        "install_app": "Install the app",
+        "animate_default": "default 200 ms",
+        "animate_none": "none",
+        "animate_fast": "fast",
+        "animate_normal": "normal",
+        "animate_slow": "slow",
+        "sound_default": "default",
+        "moves_word": "plies",
+        "loss": "loss",
+        "your_turn_move": "Your turn. Pick a piece and a target.",
+        "review": "Review",
+        "ply": "ply",
+        "game_over": "over",
+        "checkmate": "checkmate",
+        "end": "End",
+        "show_review": "Show review",
+        "confirm_delete": "Delete this game?",
+        "toast_delete_failed": "Delete failed.",
+        "toast_move_failed": "The move failed.",
+        "promotion_q": "Queen",
+        "promotion_r": "Rook",
+        "promotion_b": "Bishop",
+        "promotion_n": "Knight",
+        "eval_journal": "eval from the journal",
+        "eval_stored": "eval from the stored game",
+        "eval_engine": "recomputed by Stockfish",
+        "insight_foot": "read-only data from the bot (.chess_opponent_model.json)",
+        "toast_import_ok": "Imported",
+        "toast_review_failed": "The review failed.",
+        "toast_start_failed": "The game could not start.",
+        "toast_stockfish_missing": "Stockfish was not found — set COACH_STOCKFISH.",
+        "toast_pgn_failed": "The PGN could not be downloaded.",
+        "sound_beat": "beat",
+    },
     "server": {
         "start": "chess-coach-ui on http://{host}:{port}  (engine {engine})",
         "description": "Local chess coach",
+        "token": "token: {token}",
     },
     "pgn": {"bot_name": "Stockfish lvl {level}"},
     "common": {"opponent": "opponent"},
-}
+})
 
 
 def _key_shape(catalog: Any) -> dict[str, set[str]]:

@@ -1,0 +1,91 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+    branches: [master, main]
+  pull_request:
+    paths:
+      - "android/**"
+      - "chesscoach/**"
+      - ".github/workflows/android.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Python (vendoring python-chess)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Configure the preinstalled Android SDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          if [ -d "$SDK_ROOT/platforms/android-35" ] && [ -d "$SDK_ROOT/build-tools/35.0.0" ]; then
+            echo "platform 35 and build-tools 35.0.0 already present"
+            exit 0
+          fi
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER="$(command -v sdkmanager)"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Vendor python-chess for the embedded interpreter
+        run: python -m pip install "chess>=1.11,<2"
+
+      - name: Download the Stockfish 19 arm64 binary
+        run: |
+          mkdir -p android/third_party
+          curl -fL --retry 5 --retry-delay 3 \
+            -o android/third_party/sf.tar.gz \
+            https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-android-arm64-universal.tar.gz
+          tar tzf android/third_party/sf.tar.gz | head
+
+      - name: Build the APK
+        env:
+          GRADLE: gradle
+        run: |
+          chmod +x android/build-apk.sh
+          ./android/build-apk.sh
+
+      - name: Upload the APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chess-coach-1.0.0-arm64
+          path: dist/chess-coach-1.0.0-arm64.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach the APK to a tagged release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/chess-coach-1.0.0-arm64.apk
+          name: Chess Coach ${{ github.ref_name }}
+          body: |
+            Self-contained Android build: Python 3.12, python-chess and
+            Stockfish 19 are inside the APK. arm64-v8a, Android 7+.
+            Install with `adb install -r chess-coach-1.0.0-arm64.apk` or
+            allow installation from unknown sources.

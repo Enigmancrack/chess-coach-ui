@@ -2,7 +2,7 @@
 
 [English](README.md) · [Čeština](README.cs.md) · [Deutsch](README.de.md) · **Español**
 
-> La documentación canónica de 1.1.0 es [README.md](README.md); esta traducción describe la instalación y el uso.
+> La documentación canónica de 1.1.1 es [README.md](README.md); esta traducción describe la instalación y el uso.
 
 Tablero de ajedrez local, entrenador y revisión posterior al estilo de
 chess.com, con Stockfish detrás. Todo se ejecuta en `127.0.0.1`: sin cuenta, sin

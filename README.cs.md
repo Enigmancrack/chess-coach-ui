@@ -2,7 +2,7 @@
 
 [English](README.md) · **Čeština** · [Deutsch](README.de.md) · [Español](README.es.md)
 
-> Kanonická dokumentace pro 1.1.0 je [README.md](README.md); tento překlad popisuje základní instalaci a ovládání.
+> Kanonická dokumentace pro 1.1.1 je [README.md](README.md); tento překlad popisuje základní instalaci a ovládání.
 
 Lokální šachovnice, trenér a poherní review ve stylu chess.com nad
 Stockfishem. Vše běží na `127.0.0.1`: žádný účet, žádný cloud, žádný síťový

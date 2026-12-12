@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.1.1 — 2026-12-12
+
+Stability fix for the snapshot writer.
+
+- **Race in game persistence** — `Game._notify()` handed the snapshot to the
+  owner outside any lock while `to_record()` already took the game lock, so two
+  threads (a move, the clock, the bot) could capture the position in one order
+  and write the files in the other. An older snapshot could therefore land on
+  top of a newer one, and after a restart a finished game came back as an
+  unfinished one — which also stopped the adaptive ELO from settling. Capture
+  and write now happen under one per-game lock (`chesscoach/game.py`).
+- Reproduction: `tests/test_elo.py::test_a_restored_finished_game_is_not_settled_again`
+  failed in 5 of 20 full-module runs on Python 3.11 and in CI; 15 consecutive
+  runs are green after the fix.
+- No behaviour change otherwise: 205 tests pass on Python 3.11 and 3.14.
+
 ## 1.1.0 — 2026-12-12
 
 Learning release: an interactive 24-lesson course, a Czech coach voice,

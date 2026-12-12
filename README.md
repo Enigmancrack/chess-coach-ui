@@ -9,7 +9,7 @@ no network request at runtime. Boards, pieces and sounds are vendored under
 same code also imports games recorded by the Python bot and reviews them from
 the bot's own evaluations, without replaying them through an engine.
 
-Version **1.1.0** — an interactive 24-lesson course for beginners, a Czech
+Version **1.1.1** — an interactive 24-lesson course for beginners, a Czech
 coach voice, real ELO presets with adaptive play, keyboard and screen-reader
 support, and a ruff/mypy gate in CI.
 
@@ -63,7 +63,7 @@ python3 -m venv .venv
 Open `http://127.0.0.1:8770`, check `GET /api/health`:
 
 ```json
-{"ok": true, "version": "1.1.0", "stockfish": "stockfish", "engine_present": true, "auth_required": false}
+{"ok": true, "version": "1.1.1", "stockfish": "stockfish", "engine_present": true, "auth_required": false}
 ```
 
 ### Phone on the same Wi-Fi
@@ -86,7 +86,7 @@ The `android/` directory builds an installable APK that contains Python 3.12,
 same server on `127.0.0.1:8770` and shows it in a WebView — no PC, no Termux and
 no network at runtime.
 
-- Download: GitHub **Releases** (`chess-coach-1.1.0-arm64.apk`), built by the
+- Download: GitHub **Releases** (`chess-coach-1.1.1-arm64.apk`), built by the
   `Android APK` workflow on every `v*` tag.
 - Build locally: JDK 17/21, Android SDK 35 and Gradle 8.9, then
   `./android/build-apk.sh` → `dist/chess-coach-<version>-arm64.apk`.

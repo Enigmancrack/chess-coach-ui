@@ -1,8 +1,8 @@
 # Avatar provenance and licences
 
 The three coach avatars in `chesscoach/static/avatars/` are built by
-`tools/make_avatar.py` (dev-only, needs Pillow). Each one ships as a 256×256 PNG plus a
-96×96 thumbnail:
+`tools/make_avatar.py` (dev-only, needs ImageMagick). Each one ships as a 256×256 PNG plus
+a 96×96 thumbnail:
 
 | id | file | thumb | source | author | licence |
 |---|---|---|---|---|---|
@@ -13,21 +13,36 @@ The three coach avatars in `chesscoach/static/avatars/` are built by
 ## `viktor` — the default coach
 
 Source photos provided by the repository owner, who holds the rights; the portrait is
-derived with their consent. The raw screenshots stay outside the repository and are never
-committed — only the derived, downscaled portrait is. Reference photos the owner supplied
-for 1.2.0:
+derived with their consent. `viktor` is a **stylised cartoon** of the owner, not a photo
+crop: the owner asked for "animaci jako karikaturu" and approved this recipe. The raw
+screenshots stay outside the repository and are never committed — only the derived
+portrait is. Reference photos the owner supplied for 1.2.0:
 
 - `/home/enigma/Obrázky/Screenshot_2026-10-20_10_01_34.png`
 - `/home/enigma/Obrázky/Screenshot_2026-11-04_09_24_17.png`
 - `/home/enigma/Obrázky/Screenshot_2026-11-04_09_57_05.png`
 - `/home/enigma/Obrázky/Screenshot_2026-11-04_09_57_08.png`
 
-Derivation (`python3 tools/make_avatar.py --only viktor`): the face was located in
-`Screenshot_2026-11-04_09_57_08.png` (1920×1080), cropped to the square
-`(430, 70, 1290, 930)`, downscaled to 256×256 with Lanczos, then given a mild contrast
-lift (+5 %), a small saturation lift (+3 %) and an unsharp mask, and saved as an optimised
-RGB PNG. `viktor-96.png` is a Lanczos downscale of that 256×256 file. The pair is
-103 756 bytes, under the 120 kB budget.
+Derivation (`python3 tools/make_avatar.py --style cartoon`, the default): the face was
+located in `Screenshot_2026-11-04_09_57_08.png` (1920×1080) and cropped to the square
+`660x660+560+130`, resized to 256×256 (fill + centre extent), then flattened to a cartoon:
+
+```bash
+magick "$SRC" -crop 660x660+560+130 +repage -resize 256x256^ \
+       -gravity center -extent 256x256 face.png
+magick face.png -kuwahara 5 -dither None -colors 24 \
+       -modulate 104,120 -unsharp 0x1+0.7+0 fill.png
+magick face.png -colorspace gray -kuwahara 4 \
+       -morphology EdgeIn Octagon:1 -negate -threshold 55% ink.png
+magick fill.png ink.png -compose multiply -composite -strip viktor.png
+```
+
+Edge-preserving smoothing (`-kuwahara 5`) removes the photo-real skin texture, `-colors 24
+-dither None` posterises the fills (5 398 unique colours instead of the ~30 800 of the raw
+crop), `-modulate 104,120` lifts brightness and saturation, and the multiplied ink layer
+draws the outlines. `viktor-96.png` is a Lanczos downscale of that 256×256 file. The pair
+is 57 503 bytes, well under the 120 kB budget. Earlier candidates (`comic`, `soft`) are
+produced with `--style comic|soft --preview DIR` and are never committed.
 
 ## `scholar`
 
@@ -64,12 +79,15 @@ person, and none is covered by the `chesscoach/static/vendor/` restriction in
 ## Rebuilding
 
 ```bash
-python3 -m pip install --user pillow      # dev-only, not a runtime dependency
-python3 tools/make_avatar.py              # writes what is missing or stale, prints every file
-python3 tools/make_avatar.py --check      # exit 1 if an output is stale
-python3 tools/make_avatar.py --offline    # reuse the cached Openclipart downloads
+python3 tools/make_avatar.py                   # writes what is missing or stale, prints every file
+python3 tools/make_avatar.py --check           # exit 1 if an output is stale
+python3 tools/make_avatar.py --style comic     # harder posterisation for viktor
+python3 tools/make_avatar.py --preview /tmp/x  # write every style into /tmp/x, no repo write
+python3 tools/make_avatar.py --offline         # reuse the cached Openclipart downloads
 ```
 
-Clipart sources are cached in `~/.cache/chess-coach-ui/avatars/` and checked against the
-pinned sha256, so a rebuild is reproducible offline. The script compares bytes before
-writing, so a second run prints `unchanged` and leaves the files untouched.
+ImageMagick (`magick`) is the only requirement — no runtime dependency is added. Clipart
+sources are cached in `~/.cache/chess-coach-ui/avatars/` and checked against the pinned
+sha256, so a rebuild is reproducible offline. The script compares bytes before writing
+(`-strip` keeps the PNG metadata-free), so a second run prints `unchanged` and leaves the
+files untouched.

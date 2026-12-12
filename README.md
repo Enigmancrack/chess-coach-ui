@@ -44,7 +44,8 @@ Requires Python 3.11+ and a Stockfish binary (`stockfish` on `PATH`, or
 
 ```bash
 pipx install git+https://github.com/Enigmancrack/chess-coach-ui.git
-chess-coach                     # http://127.0.0.1:8770
+chess-bot coach                 # http://localhost:8770
+chess-coach                     # same server, shorter name
 ```
 
 ### Clone + venv
@@ -54,7 +55,7 @@ git clone https://github.com/Enigmancrack/chess-coach-ui.git
 cd chess-coach-ui
 python3 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
-.venv/bin/chess-coach --port 8770
+.venv/bin/chess-bot coach --port 8770
 # or, without installing:
 .venv/bin/python -m chesscoach.server --port 8770
 # or: ./run.sh 8770

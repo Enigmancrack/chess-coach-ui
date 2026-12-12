@@ -151,6 +151,7 @@ class CliText(TypedDict):
 class ServerText(TypedDict):
     start: str
     description: str
+    open_browser: str
 
 
 class PgnText(TypedDict):
@@ -1014,6 +1015,7 @@ STRINGS["cs"] = cast(
         "server": {
             "start": "chess-coach-ui na http://{host}:{port}  (engine {engine})",
             "description": "Lokální šachový kouč",
+            "open_browser": "Otevři v prohlížeči: {url}",
             "token": "token: {token}",
         },
         "pgn": {"bot_name": "Stockfish lvl {level}"},
@@ -1305,6 +1307,7 @@ STRINGS["en"] = cast(
         "server": {
             "start": "chess-coach-ui on http://{host}:{port}  (engine {engine})",
             "description": "Local chess coach",
+            "open_browser": "Open in your browser: {url}",
             "token": "token: {token}",
         },
         "pgn": {"bot_name": "Stockfish lvl {level}"},

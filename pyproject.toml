@@ -33,6 +33,7 @@ dev = [
 ]
 
 [project.scripts]
+chess-bot = "chesscoach.cli:main"
 chess-coach = "chesscoach.server:main"
 chess-coach-cli = "chesscoach.coach:main"
 

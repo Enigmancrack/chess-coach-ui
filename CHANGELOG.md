@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **`chess-bot coach`** — one entry point for the local coach
+  (`chesscoach/cli.py`, `chess-bot = chesscoach.cli:main`). It forwards every
+  server flag (`--port`, `--host`, `--lang`, `--stockfish`, `--token`), and
+  `chess-bot --port 9000` works without the subcommand. The startup banner now
+  also prints `Otevři v prohlížeči: http://localhost:<port>` so the URL to open
+  is visible without reading the log line.
+
 ## 1.1.1 — 2026-12-12
 
 Stability fix for the snapshot writer.

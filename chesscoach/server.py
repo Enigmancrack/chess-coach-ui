@@ -887,6 +887,11 @@ def main(argv: list[str] | None = None) -> int:
         i18n.t("server.start", current_lang(), host=display_host, port=port, engine=STOCKFISH),
         flush=True,
     )
+    if local_only:
+        print(
+            i18n.t("server.open_browser", current_lang(), url=f"http://localhost:{port}"),
+            flush=True,
+        )
     if TOKEN:
         url_host = lan_address(args.host) if not local_only else display_host
         print(

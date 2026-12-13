@@ -45,10 +45,10 @@
   /** Speech cadence modes mirrored from the server's SPEECH_MODES. */
   const SPEECH_MODES = Object.freeze(['every_move', 'teaching', 'off']);
 
-  /** Cadence mode, falling back to `teaching` for junk input. */
+  /** Cadence mode, falling back to `every_move` for junk input (matches the server). */
   function speechMode(mode) {
     const value = String(mode || '');
-    return SPEECH_MODES.includes(value) ? value : 'teaching';
+    return SPEECH_MODES.includes(value) ? value : 'every_move';
   }
 
   /** Minimum gap between two clips for a cadence mode (ms). */

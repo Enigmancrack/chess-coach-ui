@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.1 — 2026-12-13
+
+- **Fix: the coach-voice selector could silently pick the wrong mode.**
+  `MOTION.speechMode()` fell back to `teaching` for a missing or unknown
+  `speech_mode`, while the server normalises the same input to `every_move`.
+  The settings panel then highlighted "Lekce a puzzle" and the coach stayed
+  silent in the play section. The client fallback now matches the server.
+- Tests pinning the old fallback were updated (`speechGap('junk') === 900`,
+  bogus-mode flag `1`).
+
 ## 1.2.0 — 2026-12-13
 
 Teaching release (“Učitel”): the coach becomes a talking avatar with a comic

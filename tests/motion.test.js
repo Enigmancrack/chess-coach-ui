@@ -369,7 +369,7 @@ test('speech cadence: 900 ms in every_move, 2 s otherwise, off is silent', () =>
   assert.equal(M.speechGap('every_move'), 900);
   assert.equal(M.speechGap('teaching'), 2000);
   assert.equal(M.speechGap('off'), 2000);
-  assert.equal(M.speechGap('junk'), 2000);
+  assert.equal(M.speechGap('junk'), 900); // junk falls back to every_move, like the server
   assert.equal(M.speechAllowed('every_move', 'play'), true);
   assert.equal(M.speechAllowed('every_move', 'practice'), true);
   assert.equal(M.speechAllowed('teaching', 'play'), false);

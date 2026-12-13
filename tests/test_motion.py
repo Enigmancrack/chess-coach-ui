@@ -352,7 +352,7 @@ def test_speech_modes_match_the_server():
         "a('off','lessons'),a('bogus','play')].join(','))",
     )
     assert proc.returncode == 0, proc.stderr
-    assert proc.stdout == "every_move|teaching|off,1,0,1,1,0,0"
+    assert proc.stdout == "every_move|teaching|off,1,0,1,1,0,1"
 
 
 def test_tts_intents_are_covered_by_the_manifest():

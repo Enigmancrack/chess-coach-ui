@@ -1,5 +1,5 @@
 /* Chess Coach service worker: offline app shell, never caches game state. */
-const VERSION = 'coach-1.2.0';
+const VERSION = 'coach-1.2.1';
 const SHELL = [
   './',
   './index.html',

@@ -137,7 +137,7 @@ python3 tools/gen_tts.py --dry-run        # print the plan, write nothing
 ```
 
 The generator enforces the budget (150–320 clips, ≤ 40 kB each, ≤ 2.5 MB in
-total, mono 22.05 kHz MP3), takes the lesson narration from `lessons.py` and
+total, mono 16 kHz MP3), takes the lesson narration from `lessons.py` and
 `i18n.py` instead of hand-copied strings, and rewrites `manifest.json` atomically.
 The voice is `cs-CZ-AntoninNeural`, the male Czech voice of that family.
 

@@ -30,7 +30,7 @@ player's own games and broken lessons.
   131 intents: nine verdicts, eleven game events, per-lesson goal/hint/explain,
   puzzles, 24 beginner tips with variants, praise and warnings. Total
   1,345,040 B, largest clip 15,128 B — inside the 2.5 MB / 40 kB budget at mono
-  22.05 kHz.
+  16 kHz.
 - **Step-by-step lesson wizard** — a stepper (`1 / N` plus progress dots),
   “Proč?” for the theory card, “Nápověda” for the hint (also spoken), an
   automatic spoken explanation after the correct move and “Další” to advance.

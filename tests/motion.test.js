@@ -317,6 +317,123 @@ test('visual row/column indices stay 1..8 for both orientations', () => {
   }
 });
 
+/* ── 1.2.0: manifest v2, comic bubble, speech cadence, avatar mouth ──────── */
+
+test('normaliseClips reads the v2 list and keeps clip + text', () => {
+  const clips = M.normaliseClips({
+    version: 2,
+    clips: [
+      { intent: 'move.best', file: 'tts/cs/best-1.mp3', text: 'Nejlepší tah.' },
+      { intent: 'move.best', file: 'tts/cs/best-2.mp3', text: 'Výborně.' },
+      { intent: 'check', file: 'tts/cs/check-1.mp3', text: 'Šach.' },
+    ],
+  });
+  assert.equal(clips['move.best'].length, 2);
+  assert.equal(M.pickClip(clips, 'move.best', 1), 'tts/cs/best-2.mp3');
+  assert.equal(M.pickText(clips, 'move.best', 1), 'Výborně.');
+  assert.equal(M.pickText(clips, 'check', 0), 'Šach.');
+});
+
+test('normaliseClips still plays every v1 entry as a clip without text', () => {
+  const clips = M.normaliseClips({
+    check: ['tts/cs/check-1.mp3', 'tts/cs/check-2.mp3'],
+    castle: 'tts/cs/castle-1.mp3'
+  });
+  assert.equal(M.pickClip(clips, 'castle', 0), 'tts/cs/castle-1.mp3');
+  assert.equal(M.pickText(clips, 'castle', 0), '');
+  assert.equal(M.pickEntry(clips, 'missing', 0), null);
+  assert.deepEqual(M.normaliseClips(null), {});
+});
+
+test('a v1 map still answers pickClip/pickText directly', () => {
+  const raw = { check: ['a.mp3', 'b.mp3'] };
+  assert.equal(M.pickClip(raw, 'check', 3), 'b.mp3');
+  assert.equal(M.pickText(raw, 'check', 3), '');
+  assert.equal(M.pickClip(raw, 'nope', 0), null);
+});
+
+test('intentForText finds the intent whose clip text matches', () => {
+  const clips = M.normaliseClips({
+    clips: [
+      { intent: 'tip.1', file: 'a.mp3', text: 'Než táhneš, zkontroluj šachy.' },
+      { intent: 'tip.2', file: 'b.mp3', text: '  Kryj si krále.  ' }
+    ]
+  });
+  assert.equal(M.intentForText(clips, 'Kryj si krále.'), 'tip.2');
+  assert.equal(M.intentForText(clips, 'Nic takového'), null);
+  assert.equal(M.intentForText(clips, ''), null);
+});
+
+test('speech cadence: 900 ms in every_move, 2 s otherwise, off is silent', () => {
+  assert.equal(M.TTS_GAP_EVERY_MOVE_MS, 900);
+  assert.equal(M.speechGap('every_move'), 900);
+  assert.equal(M.speechGap('teaching'), 2000);
+  assert.equal(M.speechGap('off'), 2000);
+  assert.equal(M.speechGap('junk'), 2000);
+  assert.equal(M.speechAllowed('every_move', 'play'), true);
+  assert.equal(M.speechAllowed('every_move', 'practice'), true);
+  assert.equal(M.speechAllowed('teaching', 'play'), false);
+  assert.equal(M.speechAllowed('teaching', 'lessons'), true);
+  assert.equal(M.speechAllowed('teaching', 'puzzles'), true);
+  assert.equal(M.speechAllowed('off', 'lessons'), false);
+  assert.deepEqual(M.SPEECH_MODES, ['every_move', 'teaching', 'off']);
+});
+
+test('mouth boxes follow the shipped avatars and fall back to viktor', () => {
+  const viktor = M.mouthBox('viktor');
+  assert.equal(viktor.x, 0.4);
+  assert.equal(viktor.y, 0.78);
+  assert.equal(viktor.w, 0.095);
+  assert.equal(viktor.h, 0.036);
+  assert.equal(M.mouthBox('nope'), viktor);
+  assert.equal(M.mouthBox(), viktor);
+  assert.equal(M.mouthBox('coach'), null, 'a knight piece has no mouth');
+  for (const id of ['viktor', 'scholar']) {
+    const box = M.mouthBox(id);
+    assert.ok(box.x > 0 && box.x + box.w <= 1);
+    assert.ok(box.y > 0 && box.y + box.h <= 1);
+  }
+});
+
+test('listPly maps move-list keys to a ply inside 0..total', () => {
+  assert.equal(M.listPly('ArrowRight', 3, 34), 4);
+  assert.equal(M.listPly('ArrowLeft', 3, 34), 2);
+  assert.equal(M.listPly('ArrowLeft', 0, 34), 0);
+  assert.equal(M.listPly('ArrowRight', 34, 34), 34);
+  assert.equal(M.listPly('ArrowUp', 3, 34), 34);
+  assert.equal(M.listPly('End', 3, 34), 34);
+  assert.equal(M.listPly('ArrowDown', 12, 34), 0);
+  assert.equal(M.listPly('Home', 12, 34), 0);
+  assert.equal(M.listPly('Enter', 12, 34), null);
+  assert.equal(M.listPly('ArrowRight', 2, 0), 0);
+});
+
+test('commentaryIntent reaches tips, praise, warnings and the game end', () => {
+  assert.equal(M.commentaryIntent({ over: true, result: '1-0', myColor: 'white' }), 'game.end.win');
+  assert.equal(M.commentaryIntent({ over: true, result: '0-1', myColor: 'white' }), 'game.end.loss');
+  assert.equal(M.commentaryIntent({ over: true, result: '1/2-1/2' }), 'game.end.draw');
+  assert.equal(M.commentaryIntent({ streak: 3 }), 'praise.streak3');
+  assert.match(M.commentaryIntent({ streak: 4, seconds: 300, tipSeed: 2 }), /^tip\./);
+  assert.equal(M.commentaryIntent({ streak: 5 }), 'praise.streak5');
+  assert.equal(M.commentaryIntent({ hanging: true }), 'warn.hanging');
+  assert.equal(M.commentaryIntent({ capture: true, gain: 300 }), 'capture.big');
+  assert.equal(M.commentaryIntent({ capture: true, verdict: 'good' }), 'capture.good');
+  assert.equal(M.commentaryIntent({ book: true }), 'move.book');
+  assert.equal(M.commentaryIntent({ seconds: 8 }), 'tenseconds');
+  assert.equal(M.commentaryIntent({ seconds: 25 }), 'warn.time');
+  const tip = M.commentaryIntent({ seconds: 300, tipSeed: 3 });
+  assert.match(tip, /^tip\.([1-9]|1[0-9]|2[0-4])$/);
+  assert.equal(M.tipIntent(0), 'tip.1');
+  assert.equal(M.tipIntent(23), 'tip.24');
+  assert.equal(M.tipIntent(24), 'tip.1');
+  // every commentary intent is a real manifest family the UI owns
+  for (const intent of [tip, 'game.end.win', 'praise.streak5', 'warn.hanging', 'capture.big']) {
+    assert.equal(M.intentOwner(intent), 'frontend');
+  }
+  assert.equal(M.intentOwner('lesson.01-board.hint'), 'server');
+  assert.equal(M.intentOwner('nonsense'), null);
+});
+
 console.log(`motion: ${passed}/${total} ok`);
 if (process.exitCode) {
   console.error('motion tests failed');

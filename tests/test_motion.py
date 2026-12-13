@@ -133,6 +133,13 @@ CSS_ACCESSIBILITY = [
     ("mode switch button", ".mode-btn.on"),
     ("board touch action", "touch-action: none"),
     ("reduced motion media", "@media (prefers-reduced-motion: reduce)"),
+    ("coach avatar", ".coach-avatar"),
+    ("coach bubble", ".coach-bubble"),
+    ("coach mouth", ".coach-mouth"),
+    ("mouth flap animation", "mouth-flap"),
+    ("lesson dots", ".lesson-dots"),
+    ("puzzle rows", ".puzzle-row"),
+    ("avatar chips", ".avatar-chips"),
 ]
 
 
@@ -171,11 +178,73 @@ APP_LEARNING = [
     ("snap back", "function snapBack("),
     ("escape cancels", "clearPremove();"),
     ("reduced motion", "MOTION.reducedMotion()"),
+    # 1.2.0 — coach avatar, comic bubble, manifest v2, speech cadence
+    ("v2 manifest normalisation", "MOTION.normaliseClips"),
+    ("bubble text lookup", "MOTION.pickText"),
+    ("bubble six seconds", "BUBBLE_HIDE_MS = 6000"),
+    ("bubble auto hide", "function armBubbleHide("),
+    ("avatar mouth table", "AVATAR_MOUTH"),
+    ("avatar mouth box", "MOTION.mouthBox"),
+    ("mouth talking state", "setMouthTalking(true)"),
+    ("speech cadence gap", "MOTION.speechGap"),
+    ("speech mode gate", "MOTION.speechAllowed"),
+    ("every move verdict", "function speakPlayerVerdict("),
+    ("tip derived from move facts", "hanging: Boolean(note && note.sacrifice)"),
+    # 1.2.0 — step wizard + puzzle deck
+    ("lesson stepper", "function renderLessonSteps("),
+    ("theory button", "lessonTheoryBtn"),
+    ("lesson advance", "advanceLesson"),
+    ("puzzle deck api", "api/puzzles"),
+    ("puzzle scan api", "api/puzzles/scan"),
+    ("puzzle next api", "api/puzzles/next"),
+    ("puzzle delete", "'DELETE'"),
+    ("puzzle feedback", "applyPuzzleState"),
+    ("puzzle compare", "renderPuzzleCompare"),
+    ("avatar picker", "renderAvatarChips"),
+    ("speech chips", "renderSpeechChips"),
+    ("speech setting", "speech_mode"),
+    # move-list keyboard browsing (scoped away from the board cursor)
+    ("move list key handler", "function onMoveListKey("),
+    ("move list ply helper", "MOTION.listPly"),
+    ("move list announcement", "function plyAnnouncement("),
+    ("move list announce template", "move_number"),
+    ("move list binds keys", "$('moveList').addEventListener('keydown', onMoveListKey)"),
+    ("review strip binds keys", "$('reviewPanel').addEventListener('keydown', onMoveListKey)"),
+    ("board arrows stay scoped", "closest('#moveList')"),
+    # 1.2.0 defaults: the talking avatar and the every-move cadence
+    ("default speech mode", "speechMode: 'every_move'"),
+    ("default avatar", "avatar: 'viktor'"),
+    ("avatar fallback", "function avatarId("),
+    # every_move commentary: tips/praise/warnings derived from move facts
+    ("commentary engine", "MOTION.commentaryIntent("),
+    ("commentary streak", "S.streak"),
+    ("rotating tip seeds", "S.tipSeed"),
+    ("mute remembers cadence", "speechBeforeMute"),
+    ("client voice default", "voice: true, volume: 0.8"),
+    ("chips render from settings", "const on = S.settings.speechMode === mode"),
+]
+
+APP_PUZZLE = [
+    ("scan is a POST", "api('api/puzzles/scan', { method: 'POST'"),
+    ("delete by id", "api/puzzles/${"),
+    ("best move compare", "puzzle_best"),
+    ("your move compare", "puzzle_your_move"),
+    ("show solution", "puzzle_show_solution"),
+    ("puzzle hint toggle", "puzzleHint"),
+    ("deck empty state", "puzzle_empty"),
+    ("source badge", "source_label"),
+    ("puzzle hash route", "#puzzle="),
 ]
 
 
 @pytest.mark.parametrize("label,needle", APP_LEARNING, ids=[c[0] for c in APP_LEARNING])
 def test_app_learning_contract(label, needle):
+    app = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert needle in app, f"{label}: {needle!r} missing from app.js"
+
+
+@pytest.mark.parametrize("label,needle", APP_PUZZLE, ids=[c[0] for c in APP_PUZZLE])
+def test_app_puzzle_contract(label, needle):
     app = (STATIC / "app.js").read_text(encoding="utf-8")
     assert needle in app, f"{label}: {needle!r} missing from app.js"
 
@@ -262,18 +331,65 @@ def test_voice_throttle_values_match_the_spec():
     assert proc.stdout == "2000,4000"
 
 
-def test_tts_intents_match_the_manifest():
+def test_every_move_cadence_gap_is_900ms():
+    proc = run_node(
+        "-e",
+        "const M=require('./chesscoach/static/motion.js');"
+        "process.stdout.write([M.TTS_GAP_EVERY_MOVE_MS, M.speechGap('every_move'),"
+        "M.speechGap('teaching'), M.speechGap('off')].join(','))",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout == "900,900,2000,2000"
+
+
+def test_speech_modes_match_the_server():
+    proc = run_node(
+        "-e",
+        "const M=require('./chesscoach/static/motion.js');"
+        "const a=(mode,section)=>M.speechAllowed(mode,section)?1:0;"
+        "process.stdout.write([M.SPEECH_MODES.join('|'),a('every_move','play'),"
+        "a('teaching','play'),a('teaching','lessons'),a('teaching','puzzles'),"
+        "a('off','lessons'),a('bogus','play')].join(','))",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout == "every_move|teaching|off,1,0,1,1,0,0"
+
+
+def test_tts_intents_are_covered_by_the_manifest():
     import json
 
     manifest = json.loads((STATIC / "tts" / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["version"] == 2, "v2 manifest is a list of clips"
+    clips = manifest["clips"]
+    intents = sorted({clip["intent"] for clip in clips})
+    assert len(clips) >= 150, f"manifest dropped clips: {len(clips)}"
+    assert len(intents) >= 120, f"manifest dropped intents: {len(intents)}"
+
     proc = run_node(
         "-e",
-        "process.stdout.write(require('./chesscoach/static/motion.js').TTS_INTENTS.join(','))",
+        "const M=require('./chesscoach/static/motion.js');"
+        "const m=JSON.parse(require('fs').readFileSync('chesscoach/static/tts/manifest.json'));"
+        "const intents=[...new Set(m.clips.map((c)=>c.intent))];"
+        "process.stdout.write(JSON.stringify({"
+        "base:M.TTS_INTENTS, tips:M.TIP_INTENTS.length,"
+        "owners:intents.map((i)=>[i,M.intentOwner(i)]).filter(([,o])=>!o).map(([i])=>i),"
+        "names:intents}))",
     )
     assert proc.returncode == 0, proc.stderr
-    frontend = proc.stdout.split(",")
-    assert sorted(frontend) == sorted(manifest["clips"].keys())
-    assert len(frontend) == 17
+    data = json.loads(proc.stdout)
+    unowned = data["owners"]
+    assert unowned == [], f"manifest intents with no owner: {unowned}"
+    assert data["tips"] >= 20
+    # the 17 base move intents stay a deliberate subset of the real contract
+    assert len(data["base"]) == 17
+    assert set(data["base"]).issubset(intents)
+    # every clause of the commentary surface is actually shipped
+    families = {intent.split(".")[0] for intent in intents}
+    for family in ("move", "capture", "tip", "praise", "warn", "game", "lesson", "puzzle"):
+        assert family in families, f"manifest lost the {family}.* family"
+    # every shipped clip carries the comic-bubble text the UI renders
+    assert all(str(clip.get("text") or "").strip() for clip in clips)
+
 
 
 def test_html_learning_ui():
@@ -313,3 +429,79 @@ def test_every_icon_button_has_an_aria_label_key():
     for button in buttons:
         assert "data-i18n-aria-label" in button, button
         assert "aria-label=" in button, button
+
+
+# ── 1.2.0: coach avatar + comic bubble, step wizard, puzzle deck ──────────
+
+HTML_120 = [
+    ("puzzle section in the nav", 'data-section="puzzles"'),
+    ("puzzle panel", 'id="puzzlePanel"'),
+    ("puzzle deck list", 'id="puzzleList"'),
+    ("puzzle scan button", 'id="puzzleScanBtn"'),
+    ("puzzle hint button", 'id="puzzleHintBtn"'),
+    ("puzzle reveal button", 'id="puzzleRevealBtn"'),
+    ("puzzle next button", 'id="puzzleNextBtn"'),
+    ("puzzle delete button", 'id="puzzleDeleteBtn"'),
+    ("puzzle comparison", 'id="puzzleCompare"'),
+    ("lesson stepper", 'id="lessonStepper"'),
+    ("stepper dots", 'id="lessonStepDots"'),
+    ("stepper counter", 'id="lessonStepCount"'),
+    ("theory button", 'id="lessonTheoryBtn"'),
+    ("coach avatar image", 'id="coachAvatar"'),
+    ("coach mouth overlay", 'id="coachMouth"'),
+    ("comic bubble", 'id="coachBubble"'),
+    ("speech mode chips", 'id="speechChips"'),
+    ("avatar picker", 'id="avatarChips"'),
+    ("bubble toggle", 'id="bubbleToggle"'),
+    ("puzzle hint toggle", 'id="puzzleHintToggle"'),
+    ("move list is focusable", 'id="moveList" class="move-list" tabindex="0"'),
+    ("move list is labelled", 'data-i18n-aria-label="moves"'),
+    ("default avatar is viktor", 'src="avatars/viktor-96.png"'),
+]
+
+
+@pytest.mark.parametrize("label,needle", HTML_120, ids=[c[0] for c in HTML_120])
+def test_html_120_contract(label, needle):
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert needle in html, f"{label}: {needle!r} missing from index.html"
+
+
+def test_coach_bubble_is_a_live_status_region():
+    html = _collapsed(STATIC / "index.html")
+    bubble = html[html.index('id="coachBubble"') - 200:html.index('id="coachBubble"') + 200]
+    assert 'role="status"' in bubble and 'aria-live="polite"' in bubble
+    avatar = html[html.index('id="coachAvatar"') - 200:html.index('id="coachAvatar"') + 200]
+    assert 'aria-hidden="true"' in avatar
+    mouth = html[html.index('id="coachMouth"') - 200:html.index('id="coachMouth"') + 200]
+    assert 'aria-hidden="true"' in mouth
+
+
+def test_new_controls_are_labelled_in_both_languages():
+    html = _collapsed(STATIC / "index.html")
+    for anchor in ('id="speechChips"', 'id="avatarChips"', 'id="lessonStepper"'):
+        window = html[html.index(anchor) - 200:html.index(anchor) + 200]
+        assert "data-i18n-aria-label" in window, anchor
+    for label in ('data-i18n="puzzles"', 'data-i18n="puzzle_scan"',
+                  'data-i18n="lesson_why"', 'data-i18n="bubble"'):
+        assert label in html, label
+
+
+def test_speech_chips_start_unselected_until_settings_render():
+    html = _collapsed(STATIC / "index.html")
+    chips = html[html.index('id="speechChips"'):html.index('id="avatarChips"')]
+    assert 'class="chip on"' not in chips, "no chip may be pre-marked before render"
+    app = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert "const on = S.settings.speechMode === mode" in app
+
+
+def test_mouth_box_lookup_and_fallback():
+    proc = run_node(
+        "-e",
+        "const M=require('./chesscoach/static/motion.js');"
+        "const v=M.mouthBox('viktor'),x=M.mouthBox('nope');"
+        "process.stdout.write([v.x,v.y,v.w,v.h,x.x===v.x,x.y===v.y,"
+        "M.mouthBox('coach')===null].join(','))",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout == "0.4,0.78,0.095,0.036,true,true,true"
+

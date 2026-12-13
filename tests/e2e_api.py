@@ -371,22 +371,215 @@ def main() -> int:
         )
         assert status == 200 and settings["elo"] == 1500
         assert settings["elo_effective"] == 1500
+        print(
+            "SETTINGS 1.2.0",
+            "voice",
+            settings["voice"],
+            "speech_mode",
+            settings["speech_mode"],
+            "avatar",
+            settings["avatar"],
+            "bubble",
+            settings["bubble"],
+            "puzzle_hint",
+            settings["puzzle_hint"],
+            "avatars",
+            settings["avatar_ids"],
+        )
+        assert settings["voice"] is True and settings["speech_mode"] == "every_move"
+        assert settings["avatar"] == "viktor" and settings["bubble"] is True
+        assert settings["puzzle_hint"] is True
+        assert settings["avatar_ids"] == ["viktor", "scholar", "coach"]
+
+        # ── 1.2.0 avatars: metadata plus the served artwork ────────────────
+        status, avatars = call(base, "/api/avatars")
+        print(
+            "AVATARS",
+            status,
+            [(row["id"], row["file"], row["license"]) for row in avatars],
+        )
+        assert status == 200 and [row["id"] for row in avatars] == ["viktor", "scholar", "coach"]
+        for row in avatars:
+            assert row["file"].startswith("avatars/") and row["thumb"].startswith("avatars/")
+            assert row["label"] and row["license"]
+        status, content_type, raw = fetch(base, "/" + avatars[0]["file"])
+        print("AVATAR VIKTOR", status, content_type, avatars[0]["file"], len(raw), "bytes")
+        assert status == 200 and content_type.startswith("image/"), content_type
+        assert len(raw) > 4096
+
+        # ── 1.2.0 puzzle deck: empty, scan, next board, wrong then right ───
+        status, deck = call(base, "/api/puzzles")
+        print("PUZZLES EMPTY", status, deck["stats"])
+        assert status == 200 and deck["puzzles"] == []
+        assert deck["stats"] == {
+            "total": 0,
+            "solved": 0,
+            "due": 0,
+            "by_source": {"game": 0, "lesson": 0},
+        }
+        status, missing = call(base, "/api/puzzles/deadbeef")
+        print("PUZZLE UNKNOWN", status, missing["error"][:60])
+        assert status == 404 and missing["error"]
+
+        status, scanned = call(base, "/api/puzzles/scan", {"lang": "cs"})
+        print("PUZZLE SCAN", status, scanned)
+        assert status == 200 and scanned["added"] >= 1
+        assert {"added", "scanned", "skipped"} == set(scanned)
+
+        status, deck = call(base, "/api/puzzles")
+        stats = deck["stats"]
+        print(
+            "PUZZLE DECK",
+            status,
+            "total",
+            stats["total"],
+            "due",
+            stats["due"],
+            "sources",
+            stats["by_source"],
+        )
+        assert status == 200 and stats["total"] >= 1 and stats["due"] == stats["total"]
+        assert stats["by_source"]["lesson"] >= 1
+        source_counts = sum(stats["by_source"].values())
+        assert source_counts == stats["total"]
+        lesson_card = next(row for row in deck["puzzles"] if row["source"] == "lesson")
+        print(
+            "PUZZLE CARD",
+            lesson_card["id"],
+            lesson_card["source_label"],
+            "origin",
+            lesson_card["origin"],
+            "solution",
+            lesson_card["solution"],
+            "best_san",
+            lesson_card["best_san"],
+        )
+        assert lesson_card["origin"] and lesson_card["source_label"]
+        assert lesson_card["solution"] and lesson_card["best_san"]
+        assert lesson_card["attempts"] == 0 and lesson_card["solved"] is False
+
+        status, nxt = call(base, f"/api/puzzles/{lesson_card['id']}")
+        assert status == 200, nxt
+        card = nxt["puzzle"]
+        pgid = nxt["state"]["gid"]
+        print(
+            "PUZZLE BOARD",
+            card["id"],
+            "mode",
+            nxt["state"]["mode"],
+            "can_move",
+            nxt["state"]["can_move"],
+            "legal origins",
+            len(nxt["state"]["legal"]),
+        )
+        assert card["id"] == lesson_card["id"]
+        assert nxt["state"]["mode"] == "puzzle" and nxt["state"]["can_move"] is True
+        origin, target = card["solution"][:2], card["solution"][2:4]
+        assert target in nxt["state"]["legal"][origin], nxt["state"]["legal"]
+
+        wrong_uci = ""
+        for square, targets in nxt["state"]["legal"].items():
+            for enemy in targets:
+                candidate = f"{square}{enemy}"
+                # skip promotions: a bare pawn push to the last rank may need a piece letter
+                if candidate != card["solution"] and enemy[1] not in ("1", "8"):
+                    wrong_uci = candidate
+                    break
+            if wrong_uci:
+                break
+        attempts = 0
+        if wrong_uci:
+            status, wrong = call(
+                base, "/api/puzzles/attempt", {"id": card["id"], "uci": wrong_uci, "lang": "cs"}
+            )
+            print(
+                "PUZZLE WRONG",
+                status,
+                wrong["played_san"],
+                "best",
+                wrong["best_san"],
+                "attempts",
+                wrong["puzzle"]["attempts"],
+                "-",
+                wrong["text"][:60],
+            )
+            assert status == 200 and wrong["correct"] is False
+            assert wrong["best_san"] == card["best_san"] and card["best_san"] in wrong["text"]
+            attempts = wrong["puzzle"]["attempts"]
+            assert attempts == 1
+
+        status, out = call(base, "/api/move", {"gid": pgid, "uci": card["solution"], "lang": "cs"})
+        print(
+            "PUZZLE SOLVED",
+            status,
+            out["moves"][-1]["san"],
+            "correct",
+            out["puzzle"]["correct"],
+            "solved",
+            out["puzzle"]["solved"],
+            "attempts",
+            out["puzzle"]["attempts"],
+        )
+        assert status == 200 and out["puzzle"]["correct"] is True
+        assert out["puzzle"]["solved"] is True
+        # The board counts its own attempts; the deck keeps the persisted total.
+        assert out["puzzle"]["attempts"] == 1
+
+        status, deck = call(base, "/api/puzzles")
+        print(
+            "PUZZLE PROGRESS",
+            deck["stats"]["solved"],
+            "/",
+            deck["stats"]["total"],
+            "due",
+            deck["stats"]["due"],
+        )
+        assert status == 200 and deck["stats"]["solved"] == 1
+        assert deck["stats"]["due"] == deck["stats"]["total"] - 1
+        solved_card = next(row for row in deck["puzzles"] if row["id"] == card["id"])
+        print(
+            "PUZZLE SAVED",
+            solved_card["id"],
+            "solved",
+            solved_card["solved"],
+            "attempts",
+            solved_card["attempts"],
+        )
+        assert solved_card["solved"] is True and solved_card["attempts"] == attempts + 1
+        status, invalid = call(base, "/api/puzzles/attempt", {"id": card["id"], "uci": "zzzz"})
+        print("PUZZLE INVALID", status, invalid["error"][:60])
+        assert status == 400 and invalid["error"]
+        status, missing = call(base, "/api/puzzles/attempt", {"id": "nope", "uci": "e2e4"})
+        assert status == 404
 
         # ── TTS assets are served by the local process, no network ─────────
+        # Manifest v2: a flat clip list, one intent may own several variants.
         status, content_type, raw = fetch(base, "/tts/manifest.json")
         manifest = json.loads(raw)
+        clips = manifest["clips"]
+        intents = sorted({entry["intent"] for entry in clips})
         print(
             "TTS MANIFEST",
             status,
             content_type,
+            "version",
+            manifest["version"],
             "voice",
             manifest["voice"],
+            "clips",
+            len(clips),
             "intents",
-            len(manifest["clips"]),
+            len(intents),
         )
         assert status == 200 and "json" in content_type
-        assert manifest["voice"] == "cs-CZ-AntoninNeural"
-        clip = manifest["clips"]["move.best"][0]
+        assert manifest["version"] == 2 and isinstance(clips, list) and clips
+        assert manifest["voice"] == "cs-CZ-AntoninNeural" and manifest["lang"] == "cs"
+        assert {"move.best", "lesson.01-board.hint", "puzzle.correct"} <= set(intents)
+        for entry in clips:
+            assert set(entry) == {"intent", "file", "text"}, entry
+            assert entry["file"].startswith("tts/cs/") and entry["file"].endswith(".mp3"), entry
+            assert entry["text"].strip(), entry
+        clip = next(entry["file"] for entry in clips if entry["intent"] == "move.best")
         status, content_type, raw = fetch(base, "/" + clip)
         print("TTS CLIP", status, content_type, clip, len(raw), "bytes")
         assert status == 200 and content_type.startswith("audio/mpeg"), content_type

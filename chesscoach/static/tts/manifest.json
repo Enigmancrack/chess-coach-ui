@@ -1,75 +1,1003 @@
 {
+  "version": 2,
   "voice": "cs-CZ-AntoninNeural",
   "lang": "cs",
-  "generated": "2026-12-12",
-  "clips": {
-    "game.start": [
-      "tts/cs/game-start-1.mp3",
-      "tts/cs/game-start-2.mp3"
-    ],
-    "move.best": [
-      "tts/cs/move-best-1.mp3",
-      "tts/cs/move-best-2.mp3"
-    ],
-    "move.good": [
-      "tts/cs/move-good-1.mp3",
-      "tts/cs/move-good-2.mp3"
-    ],
-    "move.inaccuracy": [
-      "tts/cs/move-inaccuracy-1.mp3",
-      "tts/cs/move-inaccuracy-2.mp3"
-    ],
-    "move.mistake": [
-      "tts/cs/move-mistake-1.mp3",
-      "tts/cs/move-mistake-2.mp3"
-    ],
-    "move.blunder": [
-      "tts/cs/move-blunder-1.mp3",
-      "tts/cs/move-blunder-2.mp3"
-    ],
-    "capture.good": [
-      "tts/cs/capture-good-1.mp3",
-      "tts/cs/capture-good-2.mp3"
-    ],
-    "check": [
-      "tts/cs/check-1.mp3",
-      "tts/cs/check-2.mp3"
-    ],
-    "checkmate.win": [
-      "tts/cs/checkmate-win-1.mp3",
-      "tts/cs/checkmate-win-2.mp3"
-    ],
-    "checkmate.loss": [
-      "tts/cs/checkmate-loss-1.mp3",
-      "tts/cs/checkmate-loss-2.mp3"
-    ],
-    "draw": [
-      "tts/cs/draw-1.mp3",
-      "tts/cs/draw-2.mp3"
-    ],
-    "castle": [
-      "tts/cs/castle-1.mp3",
-      "tts/cs/castle-2.mp3"
-    ],
-    "promotion": [
-      "tts/cs/promotion-1.mp3",
-      "tts/cs/promotion-2.mp3"
-    ],
-    "lesson.correct": [
-      "tts/cs/lesson-correct-1.mp3",
-      "tts/cs/lesson-correct-2.mp3"
-    ],
-    "lesson.wrong": [
-      "tts/cs/lesson-wrong-1.mp3",
-      "tts/cs/lesson-wrong-2.mp3"
-    ],
-    "elo.up": [
-      "tts/cs/elo-up-1.mp3",
-      "tts/cs/elo-up-2.mp3"
-    ],
-    "elo.down": [
-      "tts/cs/elo-down-1.mp3",
-      "tts/cs/elo-down-2.mp3"
-    ]
-  }
+  "generated": "2026-12-13",
+  "clips": [
+    {
+      "intent": "move.brilliant",
+      "file": "tts/cs/move-brilliant-1.mp3",
+      "text": "Brilantní tah!"
+    },
+    {
+      "intent": "move.brilliant",
+      "file": "tts/cs/move-brilliant-2.mp3",
+      "text": "To je nádhera, brilantní."
+    },
+    {
+      "intent": "move.brilliant",
+      "file": "tts/cs/move-brilliant-3.mp3",
+      "text": "Brilantní, tohle je mistrovské."
+    },
+    {
+      "intent": "move.great",
+      "file": "tts/cs/move-great-1.mp3",
+      "text": "Skvělý tah."
+    },
+    {
+      "intent": "move.great",
+      "file": "tts/cs/move-great-2.mp3",
+      "text": "Velmi silné pokračování."
+    },
+    {
+      "intent": "move.great",
+      "file": "tts/cs/move-great-3.mp3",
+      "text": "Skvělé, takhle dál."
+    },
+    {
+      "intent": "move.best",
+      "file": "tts/cs/move-best-1.mp3",
+      "text": "Přesně tak, nejlepší tah."
+    },
+    {
+      "intent": "move.best",
+      "file": "tts/cs/move-best-2.mp3",
+      "text": "Výborně, to je nejsilnější pokračování."
+    },
+    {
+      "intent": "move.best",
+      "file": "tts/cs/move-best-3.mp3",
+      "text": "Nejlepší tah, bravo."
+    },
+    {
+      "intent": "move.good",
+      "file": "tts/cs/move-good-1.mp3",
+      "text": "Dobrý tah."
+    },
+    {
+      "intent": "move.good",
+      "file": "tts/cs/move-good-2.mp3",
+      "text": "To je solidní tah, jen tak dál."
+    },
+    {
+      "intent": "move.good",
+      "file": "tts/cs/move-good-3.mp3",
+      "text": "Dobré, rozumný tah."
+    },
+    {
+      "intent": "move.book",
+      "file": "tts/cs/move-book-1.mp3",
+      "text": "Teorie, knižní tah."
+    },
+    {
+      "intent": "move.book",
+      "file": "tts/cs/move-book-2.mp3",
+      "text": "Takhle se to hraje, teorie."
+    },
+    {
+      "intent": "move.book",
+      "file": "tts/cs/move-book-3.mp3",
+      "text": "Známý tah z učebnice."
+    },
+    {
+      "intent": "move.inaccuracy",
+      "file": "tts/cs/move-inaccuracy-1.mp3",
+      "text": "Nepřesnost."
+    },
+    {
+      "intent": "move.inaccuracy",
+      "file": "tts/cs/move-inaccuracy-2.mp3",
+      "text": "Tohle není nejlepší, ale jde to."
+    },
+    {
+      "intent": "move.inaccuracy",
+      "file": "tts/cs/move-inaccuracy-3.mp3",
+      "text": "Malá nepřesnost, dá se to."
+    },
+    {
+      "intent": "move.mistake",
+      "file": "tts/cs/move-mistake-1.mp3",
+      "text": "Chyba."
+    },
+    {
+      "intent": "move.mistake",
+      "file": "tts/cs/move-mistake-2.mp3",
+      "text": "Tenhle tah ti ubere výhodu."
+    },
+    {
+      "intent": "move.mistake",
+      "file": "tts/cs/move-mistake-3.mp3",
+      "text": "To je chyba, soupeř tě potrestá."
+    },
+    {
+      "intent": "move.blunder",
+      "file": "tts/cs/move-blunder-1.mp3",
+      "text": "Hrubá chyba!"
+    },
+    {
+      "intent": "move.blunder",
+      "file": "tts/cs/move-blunder-2.mp3",
+      "text": "Ach, to je velká chyba."
+    },
+    {
+      "intent": "move.blunder",
+      "file": "tts/cs/move-blunder-3.mp3",
+      "text": "Hrubka, tohle bolí."
+    },
+    {
+      "intent": "move.miss",
+      "file": "tts/cs/move-miss-1.mp3",
+      "text": "Minul jsi silnější tah."
+    },
+    {
+      "intent": "move.miss",
+      "file": "tts/cs/move-miss-2.mp3",
+      "text": "Neviděl jsi lepší možnost."
+    },
+    {
+      "intent": "move.miss",
+      "file": "tts/cs/move-miss-3.mp3",
+      "text": "Škoda, nejlepší tah ti unikl."
+    },
+    {
+      "intent": "game.start",
+      "file": "tts/cs/game-start-1.mp3",
+      "text": "Hrajeme. Ty začínáš bílými."
+    },
+    {
+      "intent": "game.start",
+      "file": "tts/cs/game-start-2.mp3",
+      "text": "Tak jdeme na to. Dobrou hru."
+    },
+    {
+      "intent": "game.end.win",
+      "file": "tts/cs/game-end-win-1.mp3",
+      "text": "Konec partie. Vyhrál jsi!"
+    },
+    {
+      "intent": "game.end.win",
+      "file": "tts/cs/game-end-win-2.mp3",
+      "text": "Výborně, tahle partie je tvoje."
+    },
+    {
+      "intent": "game.end.loss",
+      "file": "tts/cs/game-end-loss-1.mp3",
+      "text": "Konec partie. Tentokrát prohra."
+    },
+    {
+      "intent": "game.end.loss",
+      "file": "tts/cs/game-end-loss-2.mp3",
+      "text": "Prohrál jsi, ale každá partie něco naučí."
+    },
+    {
+      "intent": "game.end.draw",
+      "file": "tts/cs/game-end-draw-1.mp3",
+      "text": "Remíza, partie skončila nerozhodně."
+    },
+    {
+      "intent": "game.end.draw",
+      "file": "tts/cs/game-end-draw-2.mp3",
+      "text": "Konec, bod má každý."
+    },
+    {
+      "intent": "check",
+      "file": "tts/cs/check-1.mp3",
+      "text": "Šach! Kryj krále."
+    },
+    {
+      "intent": "check",
+      "file": "tts/cs/check-2.mp3",
+      "text": "Pozor, šach."
+    },
+    {
+      "intent": "checkmate.win",
+      "file": "tts/cs/checkmate-win-1.mp3",
+      "text": "Mat! Vyhrál jsi."
+    },
+    {
+      "intent": "checkmate.win",
+      "file": "tts/cs/checkmate-win-2.mp3",
+      "text": "Šach mat. Gratuluju k výhře."
+    },
+    {
+      "intent": "checkmate.loss",
+      "file": "tts/cs/checkmate-loss-1.mp3",
+      "text": "Mat. Prohrál jsi."
+    },
+    {
+      "intent": "checkmate.loss",
+      "file": "tts/cs/checkmate-loss-2.mp3",
+      "text": "Šach mat, tentokrát to nevyšlo."
+    },
+    {
+      "intent": "castle",
+      "file": "tts/cs/castle-1.mp3",
+      "text": "Rošáda, král je v bezpečí."
+    },
+    {
+      "intent": "castle",
+      "file": "tts/cs/castle-2.mp3",
+      "text": "Dobře, rošáda."
+    },
+    {
+      "intent": "promotion",
+      "file": "tts/cs/promotion-1.mp3",
+      "text": "Proměna! Nová dáma."
+    },
+    {
+      "intent": "promotion",
+      "file": "tts/cs/promotion-2.mp3",
+      "text": "Pěšec se mění, výborně."
+    },
+    {
+      "intent": "capture.big",
+      "file": "tts/cs/capture-big-1.mp3",
+      "text": "Velké braní, to je zisk."
+    },
+    {
+      "intent": "capture.big",
+      "file": "tts/cs/capture-big-2.mp3",
+      "text": "Dobře, bereš figuru."
+    },
+    {
+      "intent": "tenseconds",
+      "file": "tts/cs/tenseconds-1.mp3",
+      "text": "Posledních deset sekund."
+    },
+    {
+      "intent": "tenseconds",
+      "file": "tts/cs/tenseconds-2.mp3",
+      "text": "Deset sekund do konce."
+    },
+    {
+      "intent": "puzzle.intro",
+      "file": "tts/cs/puzzle-intro-1.mp3",
+      "text": "Tvoje puzzle. Najdi nejlepší tah."
+    },
+    {
+      "intent": "puzzle.intro",
+      "file": "tts/cs/puzzle-intro-2.mp3",
+      "text": "Pozice z tvé partie. Co zahraješ?"
+    },
+    {
+      "intent": "puzzle.correct",
+      "file": "tts/cs/puzzle-correct-1.mp3",
+      "text": "Správně!"
+    },
+    {
+      "intent": "puzzle.correct",
+      "file": "tts/cs/puzzle-correct-2.mp3",
+      "text": "Přesně tak, to je řešení."
+    },
+    {
+      "intent": "puzzle.wrong",
+      "file": "tts/cs/puzzle-wrong-1.mp3",
+      "text": "To není ono. Zkus to znovu."
+    },
+    {
+      "intent": "puzzle.wrong",
+      "file": "tts/cs/puzzle-wrong-2.mp3",
+      "text": "Ne, hledej dál."
+    },
+    {
+      "intent": "puzzle.reveal",
+      "file": "tts/cs/puzzle-reveal-1.mp3",
+      "text": "Řešení je tady."
+    },
+    {
+      "intent": "puzzle.reveal",
+      "file": "tts/cs/puzzle-reveal-2.mp3",
+      "text": "Ukazuju řešení."
+    },
+    {
+      "intent": "puzzle.streak",
+      "file": "tts/cs/puzzle-streak-1.mp3",
+      "text": "Série roste, pokračuj!"
+    },
+    {
+      "intent": "puzzle.streak",
+      "file": "tts/cs/puzzle-streak-2.mp3",
+      "text": "Skvělá série, jen dál!"
+    },
+    {
+      "intent": "praise.streak3",
+      "file": "tts/cs/praise-streak3-1.mp3",
+      "text": "Tři v řadě, paráda!"
+    },
+    {
+      "intent": "praise.streak3",
+      "file": "tts/cs/praise-streak3-2.mp3",
+      "text": "Série tří, výborně."
+    },
+    {
+      "intent": "praise.streak5",
+      "file": "tts/cs/praise-streak5-1.mp3",
+      "text": "Pět v řadě, to je forma!"
+    },
+    {
+      "intent": "praise.streak5",
+      "file": "tts/cs/praise-streak5-2.mp3",
+      "text": "Pět správných, klobouk dolů."
+    },
+    {
+      "intent": "warn.hanging",
+      "file": "tts/cs/warn-hanging-1.mp3",
+      "text": "Pozor, visí ti figura."
+    },
+    {
+      "intent": "warn.hanging",
+      "file": "tts/cs/warn-hanging-2.mp3",
+      "text": "Nekrytá figura, pozor."
+    },
+    {
+      "intent": "warn.time",
+      "file": "tts/cs/warn-time-1.mp3",
+      "text": "Dochází čas."
+    },
+    {
+      "intent": "warn.time",
+      "file": "tts/cs/warn-time-2.mp3",
+      "text": "Máš málo času, zrychli."
+    },
+    {
+      "intent": "capture.good",
+      "file": "tts/cs/capture-good-1.mp3",
+      "text": "Dobré braní."
+    },
+    {
+      "intent": "capture.good",
+      "file": "tts/cs/capture-good-2.mp3",
+      "text": "Materiál navíc, dobře zahrané."
+    },
+    {
+      "intent": "draw",
+      "file": "tts/cs/draw-1.mp3",
+      "text": "Remíza."
+    },
+    {
+      "intent": "draw",
+      "file": "tts/cs/draw-2.mp3",
+      "text": "Partie skončila nerozhodně."
+    },
+    {
+      "intent": "lesson.correct",
+      "file": "tts/cs/lesson-correct-1.mp3",
+      "text": "Správně!"
+    },
+    {
+      "intent": "lesson.correct",
+      "file": "tts/cs/lesson-correct-2.mp3",
+      "text": "Přesně tak, pokračuj dál."
+    },
+    {
+      "intent": "lesson.wrong",
+      "file": "tts/cs/lesson-wrong-1.mp3",
+      "text": "Zkus to jinak."
+    },
+    {
+      "intent": "lesson.wrong",
+      "file": "tts/cs/lesson-wrong-2.mp3",
+      "text": "To není ono, zkus jiný tah."
+    },
+    {
+      "intent": "elo.up",
+      "file": "tts/cs/elo-up-1.mp3",
+      "text": "Zvyšuji úroveň."
+    },
+    {
+      "intent": "elo.up",
+      "file": "tts/cs/elo-up-2.mp3",
+      "text": "Jdeš nahoru, nová úroveň."
+    },
+    {
+      "intent": "elo.down",
+      "file": "tts/cs/elo-down-1.mp3",
+      "text": "Snižuji úroveň."
+    },
+    {
+      "intent": "elo.down",
+      "file": "tts/cs/elo-down-2.mp3",
+      "text": "Trochu zvolním, nová úroveň."
+    },
+    {
+      "intent": "tip.1",
+      "file": "tts/cs/tip-1-1.mp3",
+      "text": "Nejdřív vyviď jezdce a střelce."
+    },
+    {
+      "intent": "tip.1",
+      "file": "tts/cs/tip-1-2.mp3",
+      "text": "Na začátku dávej figury do hry."
+    },
+    {
+      "intent": "tip.2",
+      "file": "tts/cs/tip-2-1.mp3",
+      "text": "Postav pěšce do středu desky."
+    },
+    {
+      "intent": "tip.2",
+      "file": "tts/cs/tip-2-2.mp3",
+      "text": "Střed desky ovládej pěšci."
+    },
+    {
+      "intent": "tip.3",
+      "file": "tts/cs/tip-3-1.mp3",
+      "text": "Než zahraješ, zkontroluj, co hrozí."
+    },
+    {
+      "intent": "tip.3",
+      "file": "tts/cs/tip-3-2.mp3",
+      "text": "Vždy se podívej na soupeřovy hrozby."
+    },
+    {
+      "intent": "tip.4",
+      "file": "tts/cs/tip-4-1.mp3",
+      "text": "Nehraj jedním kusem dvakrát."
+    },
+    {
+      "intent": "tip.4",
+      "file": "tts/cs/tip-4-2.mp3",
+      "text": "Netahej stejnou figurou znovu a znovu."
+    },
+    {
+      "intent": "tip.5",
+      "file": "tts/cs/tip-5-1.mp3",
+      "text": "Krále ukryj rošádou."
+    },
+    {
+      "intent": "tip.5",
+      "file": "tts/cs/tip-5-2.mp3",
+      "text": "Rošáda dostane krále do bezpečí."
+    },
+    {
+      "intent": "tip.6",
+      "file": "tts/cs/tip-6-1.mp3",
+      "text": "Dámu nevystavuj na začátku."
+    },
+    {
+      "intent": "tip.6",
+      "file": "tts/cs/tip-6-2.mp3",
+      "text": "S dámou počkej, až bude bezpečno."
+    },
+    {
+      "intent": "tip.7",
+      "file": "tts/cs/tip-7-1.mp3",
+      "text": "Každý tah musí něco dělat."
+    },
+    {
+      "intent": "tip.7",
+      "file": "tts/cs/tip-7-2.mp3",
+      "text": "Tah bez účelu je ztracený čas."
+    },
+    {
+      "intent": "tip.8",
+      "file": "tts/cs/tip-8-1.mp3",
+      "text": "Ber, jen když je to výhodné."
+    },
+    {
+      "intent": "tip.8",
+      "file": "tts/cs/tip-8-2.mp3",
+      "text": "Neber každou figuru, počítej výměny."
+    },
+    {
+      "intent": "tip.9",
+      "file": "tts/cs/tip-9-1.mp3",
+      "text": "Visící figura se ztrácí."
+    },
+    {
+      "intent": "tip.9",
+      "file": "tts/cs/tip-9-2.mp3",
+      "text": "Nekrytá figura je pozvánka k útoku."
+    },
+    {
+      "intent": "tip.10",
+      "file": "tts/cs/tip-10-1.mp3",
+      "text": "Šach není cíl, mat je cíl."
+    },
+    {
+      "intent": "tip.10",
+      "file": "tts/cs/tip-10-2.mp3",
+      "text": "Šachy dávej, jen když něco získáš."
+    },
+    {
+      "intent": "tip.11",
+      "file": "tts/cs/tip-11-1.mp3",
+      "text": "Počítej, co přijde po tvém tahu."
+    },
+    {
+      "intent": "tip.11",
+      "file": "tts/cs/tip-11-2.mp3",
+      "text": "Dívej se o tah dopředu."
+    },
+    {
+      "intent": "tip.12",
+      "file": "tts/cs/tip-12-1.mp3",
+      "text": "V koncovce jde pěšec dopředu."
+    },
+    {
+      "intent": "tip.12",
+      "file": "tts/cs/tip-12-2.mp3",
+      "text": "Pěšci rozhodují koncovky."
+    },
+    {
+      "intent": "tip.13",
+      "file": "tts/cs/tip-13-1.mp3",
+      "text": "Král v koncovce bojuje."
+    },
+    {
+      "intent": "tip.13",
+      "file": "tts/cs/tip-13-2.mp3",
+      "text": "Ve finále krále zapoj."
+    },
+    {
+      "intent": "tip.14",
+      "file": "tts/cs/tip-14-1.mp3",
+      "text": "Dvojpěšci jsou slabina."
+    },
+    {
+      "intent": "tip.14",
+      "file": "tts/cs/tip-14-2.mp3",
+      "text": "Vyhýbej se zdvojeným pěšcům."
+    },
+    {
+      "intent": "tip.15",
+      "file": "tts/cs/tip-15-1.mp3",
+      "text": "Otevřený sloupec patří věži."
+    },
+    {
+      "intent": "tip.15",
+      "file": "tts/cs/tip-15-2.mp3",
+      "text": "Věž patří na volný sloupec."
+    },
+    {
+      "intent": "tip.16",
+      "file": "tts/cs/tip-16-1.mp3",
+      "text": "Střelec miluje dlouhé diagonály."
+    },
+    {
+      "intent": "tip.16",
+      "file": "tts/cs/tip-16-2.mp3",
+      "text": "Střelce drž na volné diagonále."
+    },
+    {
+      "intent": "tip.17",
+      "file": "tts/cs/tip-17-1.mp3",
+      "text": "Jezdec potřebuje oporu."
+    },
+    {
+      "intent": "tip.17",
+      "file": "tts/cs/tip-17-2.mp3",
+      "text": "Jezdec na okraji je slabý."
+    },
+    {
+      "intent": "tip.18",
+      "file": "tts/cs/tip-18-1.mp3",
+      "text": "Neotvírej krále zbytečně."
+    },
+    {
+      "intent": "tip.18",
+      "file": "tts/cs/tip-18-2.mp3",
+      "text": "Pěšci před králem drží pevnost."
+    },
+    {
+      "intent": "tip.19",
+      "file": "tts/cs/tip-19-1.mp3",
+      "text": "Vyměňuj, když jsi vpředu."
+    },
+    {
+      "intent": "tip.19",
+      "file": "tts/cs/tip-19-2.mp3",
+      "text": "Kdo vede, ten vyměňuje figury."
+    },
+    {
+      "intent": "tip.20",
+      "file": "tts/cs/tip-20-1.mp3",
+      "text": "Hraj na slabá pole soupeře."
+    },
+    {
+      "intent": "tip.20",
+      "file": "tts/cs/tip-20-2.mp3",
+      "text": "Útoč tam, kde soupeř nemá krytí."
+    },
+    {
+      "intent": "tip.21",
+      "file": "tts/cs/tip-21-1.mp3",
+      "text": "Každý šach zvaž, nehraj ho slepě."
+    },
+    {
+      "intent": "tip.21",
+      "file": "tts/cs/tip-21-2.mp3",
+      "text": "Šach, který nic nezíská, ti bere čas."
+    },
+    {
+      "intent": "tip.22",
+      "file": "tts/cs/tip-22-1.mp3",
+      "text": "Mysli na soupeřův nejlepší tah."
+    },
+    {
+      "intent": "tip.22",
+      "file": "tts/cs/tip-22-2.mp3",
+      "text": "Počítej s tím nejlepším soupeřem."
+    },
+    {
+      "intent": "tip.23",
+      "file": "tts/cs/tip-23-1.mp3",
+      "text": "Figury drž pohromadě."
+    },
+    {
+      "intent": "tip.23",
+      "file": "tts/cs/tip-23-2.mp3",
+      "text": "Rozházené figury se nebrání."
+    },
+    {
+      "intent": "tip.24",
+      "file": "tts/cs/tip-24-1.mp3",
+      "text": "Prohru si projdi a pouč se."
+    },
+    {
+      "intent": "tip.24",
+      "file": "tts/cs/tip-24-2.mp3",
+      "text": "Z každé partie si vezmi jednu lekci."
+    },
+    {
+      "intent": "lesson.01-board.goal",
+      "file": "tts/cs/lesson-01-board-goal-1.mp3",
+      "text": "Přesuň věž z a1 na a8."
+    },
+    {
+      "intent": "lesson.01-board.hint",
+      "file": "tts/cs/lesson-01-board-hint-1.mp3",
+      "text": "Sloupce se čtou a–h, řady 1–8. Věž táhne po sloupci a po řadě."
+    },
+    {
+      "intent": "lesson.01-board.explain",
+      "file": "tts/cs/lesson-01-board-explain-1.mp3",
+      "text": "Věž na a8 stojí na průsečíku sloupce a a řady 8."
+    },
+    {
+      "intent": "lesson.02-pawn.goal",
+      "file": "tts/cs/lesson-02-pawn-goal-1.mp3",
+      "text": "Zahraj pěšcem z e2 na e4."
+    },
+    {
+      "intent": "lesson.02-pawn.hint",
+      "file": "tts/cs/lesson-02-pawn-hint-1.mp3",
+      "text": "Z výchozí pozice může pěšec o jedno nebo o dvě pole vpřed."
+    },
+    {
+      "intent": "lesson.02-pawn.explain",
+      "file": "tts/cs/lesson-02-pawn-explain-1.mp3",
+      "text": "Dvojkrok e2–e4 uvolnil cestu střelci a dámě."
+    },
+    {
+      "intent": "lesson.03-knight.goal",
+      "file": "tts/cs/lesson-03-knight-goal-1.mp3",
+      "text": "Vyviď jezdce z b1 na c3."
+    },
+    {
+      "intent": "lesson.03-knight.hint",
+      "file": "tts/cs/lesson-03-knight-hint-1.mp3",
+      "text": "Jezdec táhne do L: dvě pole jedním směrem a jedno kolmo. Přeskakuje figury."
+    },
+    {
+      "intent": "lesson.03-knight.explain",
+      "file": "tts/cs/lesson-03-knight-explain-1.mp3",
+      "text": "Jezdec na c3 míří do středu desky."
+    },
+    {
+      "intent": "lesson.04-bishop.goal",
+      "file": "tts/cs/lesson-04-bishop-goal-1.mp3",
+      "text": "Přesuň střelce z c1 na f4."
+    },
+    {
+      "intent": "lesson.04-bishop.hint",
+      "file": "tts/cs/lesson-04-bishop-hint-1.mp3",
+      "text": "Střelec jde jen šikmo a zůstává na jedné barvě."
+    },
+    {
+      "intent": "lesson.04-bishop.explain",
+      "file": "tts/cs/lesson-04-bishop-explain-1.mp3",
+      "text": "Střelec na f4 míří na diagonálu c1–h6."
+    },
+    {
+      "intent": "lesson.05-rook.goal",
+      "file": "tts/cs/lesson-05-rook-goal-1.mp3",
+      "text": "Zahraj věží z d4 na h4."
+    },
+    {
+      "intent": "lesson.05-rook.hint",
+      "file": "tts/cs/lesson-05-rook-hint-1.mp3",
+      "text": "Věž táhne rovně po sloupci nebo po řadě, libovolně daleko."
+    },
+    {
+      "intent": "lesson.05-rook.explain",
+      "file": "tts/cs/lesson-05-rook-explain-1.mp3",
+      "text": "Věž na h4 ovládá celou řadu 4."
+    },
+    {
+      "intent": "lesson.06-queen.goal",
+      "file": "tts/cs/lesson-06-queen-goal-1.mp3",
+      "text": "Zahraj dámou z d1 na h5 a dej šach."
+    },
+    {
+      "intent": "lesson.06-queen.hint",
+      "file": "tts/cs/lesson-06-queen-hint-1.mp3",
+      "text": "Dáma spojuje věž a střelce: rovně i šikmo."
+    },
+    {
+      "intent": "lesson.06-queen.explain",
+      "file": "tts/cs/lesson-06-queen-explain-1.mp3",
+      "text": "Dáma na h5 dává šach králi na h8 podél h-sloupce."
+    },
+    {
+      "intent": "lesson.07-king-check.goal",
+      "file": "tts/cs/lesson-07-king-check-goal-1.mp3",
+      "text": "Jsi v šachu. Ustup králem na bezpečné pole."
+    },
+    {
+      "intent": "lesson.07-king-check.hint",
+      "file": "tts/cs/lesson-07-king-check-hint-1.mp3",
+      "text": "Král nesmí zůstat na sloupci, odkud ho věž ohrožuje."
+    },
+    {
+      "intent": "lesson.07-king-check.explain",
+      "file": "tts/cs/lesson-07-king-check-explain-1.mp3",
+      "text": "Král uhnul z e-sloupce a šach pominul."
+    },
+    {
+      "intent": "lesson.08-capture.goal",
+      "file": "tts/cs/lesson-08-capture-goal-1.mp3",
+      "text": "Vezmi černou dámu věží z d1."
+    },
+    {
+      "intent": "lesson.08-capture.hint",
+      "file": "tts/cs/lesson-08-capture-hint-1.mp3",
+      "text": "Braní je tah na pole soupeřovy figury. Hodnoty: pěšec 1, jezdec 3, střelec 3, věž 5, dáma 9."
+    },
+    {
+      "intent": "lesson.08-capture.explain",
+      "file": "tts/cs/lesson-08-capture-explain-1.mp3",
+      "text": "Věž bere dámu: 5 bodů za 9."
+    },
+    {
+      "intent": "lesson.09-escape-check.goal",
+      "file": "tts/cs/lesson-09-escape-check-goal-1.mp3",
+      "text": "Jsi v šachu od střelce. Ustup králem."
+    },
+    {
+      "intent": "lesson.09-escape-check.hint",
+      "file": "tts/cs/lesson-09-escape-check-hint-1.mp3",
+      "text": "Šach se řeší třemi způsoby: ústup, krytí, braní útočníka."
+    },
+    {
+      "intent": "lesson.09-escape-check.explain",
+      "file": "tts/cs/lesson-09-escape-check-explain-1.mp3",
+      "text": "Král ustoupil z diagonály střelce."
+    },
+    {
+      "intent": "lesson.10-mate-one.goal",
+      "file": "tts/cs/lesson-10-mate-one-goal-1.mp3",
+      "text": "Dej mat věží na e8."
+    },
+    {
+      "intent": "lesson.10-mate-one.hint",
+      "file": "tts/cs/lesson-10-mate-one-hint-1.mp3",
+      "text": "Černý král na g8 je uzavřený vlastními pěšci — hlídej zadní řadu."
+    },
+    {
+      "intent": "lesson.10-mate-one.explain",
+      "file": "tts/cs/lesson-10-mate-one-explain-1.mp3",
+      "text": "Věž na e8 dává mat: král nemá kam."
+    },
+    {
+      "intent": "lesson.11-castling.goal",
+      "file": "tts/cs/lesson-11-castling-goal-1.mp3",
+      "text": "Zahraj malou rošádu (0-0)."
+    },
+    {
+      "intent": "lesson.11-castling.hint",
+      "file": "tts/cs/lesson-11-castling-hint-1.mp3",
+      "text": "Král jde o dvě pole k věži a věž skočí přes něj. Ne v šachu a jen jednou za partii."
+    },
+    {
+      "intent": "lesson.11-castling.explain",
+      "file": "tts/cs/lesson-11-castling-explain-1.mp3",
+      "text": "Rošáda schovala krále a spojila věž s h-sloupcem."
+    },
+    {
+      "intent": "lesson.12-en-passant.goal",
+      "file": "tts/cs/lesson-12-en-passant-goal-1.mp3",
+      "text": "Vezmi pěšce braním mimochodem."
+    },
+    {
+      "intent": "lesson.12-en-passant.hint",
+      "file": "tts/cs/lesson-12-en-passant-hint-1.mp3",
+      "text": "Pěšce, který právě přešel o dvě pole, lze vzít, jako by šel jen o jedno."
+    },
+    {
+      "intent": "lesson.12-en-passant.explain",
+      "file": "tts/cs/lesson-12-en-passant-explain-1.mp3",
+      "text": "En passant: pěšec z e5 bere na d6."
+    },
+    {
+      "intent": "lesson.13-promotion.goal",
+      "file": "tts/cs/lesson-13-promotion-goal-1.mp3",
+      "text": "Doveď pěšce na poslední řadu a proměň ho."
+    },
+    {
+      "intent": "lesson.13-promotion.hint",
+      "file": "tts/cs/lesson-13-promotion-hint-1.mp3",
+      "text": "Na 8. řadě se pěšec mění v dámu, věž, střelce nebo jezdce."
+    },
+    {
+      "intent": "lesson.13-promotion.explain",
+      "file": "tts/cs/lesson-13-promotion-explain-1.mp3",
+      "text": "Pěšec se proměnil v dámu."
+    },
+    {
+      "intent": "lesson.14-stalemate.goal",
+      "file": "tts/cs/lesson-14-stalemate-goal-1.mp3",
+      "text": "Dostaň černého krále do patu."
+    },
+    {
+      "intent": "lesson.14-stalemate.hint",
+      "file": "tts/cs/lesson-14-stalemate-hint-1.mp3",
+      "text": "Pat znamená: soupeř nemá žádný legální tah, ale není v šachu. Hra končí remízou."
+    },
+    {
+      "intent": "lesson.14-stalemate.explain",
+      "file": "tts/cs/lesson-14-stalemate-explain-1.mp3",
+      "text": "Král na h8 nemá tah a není v šachu — pat, remíza."
+    },
+    {
+      "intent": "lesson.15-queen-fork.goal",
+      "file": "tts/cs/lesson-15-queen-fork-goal-1.mp3",
+      "text": "Zahraj dámou vidličku na krále a jezdce."
+    },
+    {
+      "intent": "lesson.15-queen-fork.hint",
+      "file": "tts/cs/lesson-15-queen-fork-hint-1.mp3",
+      "text": "Hledej pole, odkud dáma ohrožuje dvě figury naráz."
+    },
+    {
+      "intent": "lesson.15-queen-fork.explain",
+      "file": "tts/cs/lesson-15-queen-fork-explain-1.mp3",
+      "text": "Dáma na d5 dává šach a zároveň bere jezdce na a5."
+    },
+    {
+      "intent": "lesson.16-pin.goal",
+      "file": "tts/cs/lesson-16-pin-goal-1.mp3",
+      "text": "Připni černého jezdce střelcem na b5."
+    },
+    {
+      "intent": "lesson.16-pin.hint",
+      "file": "tts/cs/lesson-16-pin-hint-1.mp3",
+      "text": "Vázaná figura nesmí odejít, protože by vystavila krále šachu."
+    },
+    {
+      "intent": "lesson.16-pin.explain",
+      "file": "tts/cs/lesson-16-pin-explain-1.mp3",
+      "text": "Jezdec na c6 je vázaný: kryje krále na e8."
+    },
+    {
+      "intent": "lesson.17-discovered-attack.goal",
+      "file": "tts/cs/lesson-17-discovered-attack-goal-1.mp3",
+      "text": "Odtáhni střelce a ohroz věží černou dámu na d8."
+    },
+    {
+      "intent": "lesson.17-discovered-attack.hint",
+      "file": "tts/cs/lesson-17-discovered-attack-hint-1.mp3",
+      "text": "Uvolni linii silnější figuře, která stojí za tou pohyblivou."
+    },
+    {
+      "intent": "lesson.17-discovered-attack.explain",
+      "file": "tts/cs/lesson-17-discovered-attack-explain-1.mp3",
+      "text": "Věž na d1 teď útočí na dámu na d8."
+    },
+    {
+      "intent": "lesson.18-knight-fork.goal",
+      "file": "tts/cs/lesson-18-knight-fork-goal-1.mp3",
+      "text": "Skoč jezdcem na vidličku krále a věže."
+    },
+    {
+      "intent": "lesson.18-knight-fork.hint",
+      "file": "tts/cs/lesson-18-knight-fork-hint-1.mp3",
+      "text": "Jezdec je pro vidličku nejlepší: ohrožené figury ho nemohou vzít."
+    },
+    {
+      "intent": "lesson.18-knight-fork.explain",
+      "file": "tts/cs/lesson-18-knight-fork-explain-1.mp3",
+      "text": "Jezdec na c7 dává šach a bere věž na a8."
+    },
+    {
+      "intent": "lesson.19-opening.goal",
+      "file": "tts/cs/lesson-19-opening-goal-1.mp3",
+      "text": "Vyviď jezdce do středu."
+    },
+    {
+      "intent": "lesson.19-opening.hint",
+      "file": "tts/cs/lesson-19-opening-hint-1.mp3",
+      "text": "V zahájení vyvíjej figury, ovládni střed a brzy rošuj."
+    },
+    {
+      "intent": "lesson.19-opening.explain",
+      "file": "tts/cs/lesson-19-opening-explain-1.mp3",
+      "text": "Jezdec z b1 nebo g1 míří do středu desky."
+    },
+    {
+      "intent": "lesson.20-mate-pattern.goal",
+      "file": "tts/cs/lesson-20-mate-pattern-goal-1.mp3",
+      "text": "Dej mat dámou na h7."
+    },
+    {
+      "intent": "lesson.20-mate-pattern.hint",
+      "file": "tts/cs/lesson-20-mate-pattern-hint-1.mp3",
+      "text": "Dáma na h7 je krytá střelcem z d3 a druhý střelec hlídá únikové pole f8."
+    },
+    {
+      "intent": "lesson.20-mate-pattern.explain",
+      "file": "tts/cs/lesson-20-mate-pattern-explain-1.mp3",
+      "text": "Mat: král na g8 nemá únik, h7 kryje střelec."
+    },
+    {
+      "intent": "lesson.21-king-pawn-endgame.goal",
+      "file": "tts/cs/lesson-21-king-pawn-endgame-goal-1.mp3",
+      "text": "Veď krále před pěšcem."
+    },
+    {
+      "intent": "lesson.21-king-pawn-endgame.hint",
+      "file": "tts/cs/lesson-21-king-pawn-endgame-hint-1.mp3",
+      "text": "Král patří před pěšce, ne za něj — uvolní mu cestu k proměně."
+    },
+    {
+      "intent": "lesson.21-king-pawn-endgame.explain",
+      "file": "tts/cs/lesson-21-king-pawn-endgame-explain-1.mp3",
+      "text": "Král na d6 nebo f6 uvolnil pěšci cestu."
+    },
+    {
+      "intent": "lesson.22-discovered-check.goal",
+      "file": "tts/cs/lesson-22-discovered-check-goal-1.mp3",
+      "text": "Odtáhni střelce a objev šach věží."
+    },
+    {
+      "intent": "lesson.22-discovered-check.hint",
+      "file": "tts/cs/lesson-22-discovered-check-hint-1.mp3",
+      "text": "Střelec blokuje věž. Každý jeho tah po diagonále objeví šach."
+    },
+    {
+      "intent": "lesson.22-discovered-check.explain",
+      "file": "tts/cs/lesson-22-discovered-check-explain-1.mp3",
+      "text": "Věž na e1 dává šach, jakmile střelec opustí e-sloupec."
+    },
+    {
+      "intent": "lesson.23-mistakes.goal",
+      "file": "tts/cs/lesson-23-mistakes-goal-1.mp3",
+      "text": "Zachraň jezdce na c3 na bezpečné pole."
+    },
+    {
+      "intent": "lesson.23-mistakes.hint",
+      "file": "tts/cs/lesson-23-mistakes-hint-1.mp3",
+      "text": "Ohroženou figuru přesuň dřív, než ji soupeř vezme. Bezpečná pole jsou b1, d1, e2 a e4."
+    },
+    {
+      "intent": "lesson.23-mistakes.explain",
+      "file": "tts/cs/lesson-23-mistakes-explain-1.mp3",
+      "text": "Jezdec je v bezpečí a nic neceníš."
+    },
+    {
+      "intent": "lesson.24-exam.goal",
+      "file": "tts/cs/lesson-24-exam-goal-1.mp3",
+      "text": "Vyřeš pět pozic: mat, braní, únik ze šachu, proměnu a rošádu."
+    },
+    {
+      "intent": "lesson.24-exam.hint",
+      "file": "tts/cs/lesson-24-exam-hint-1.mp3",
+      "text": "V každé pozici hledej nejdřív šach, braní a hrozby soupeře."
+    },
+    {
+      "intent": "lesson.24-exam.explain",
+      "file": "tts/cs/lesson-24-exam-explain-1.mp3",
+      "text": "Zkouška splněna — základy máš!"
+    }
+  ]
 }

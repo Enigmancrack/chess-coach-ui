@@ -1,13 +1,79 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 — 2026-12-13
 
+Teaching release (“Učitel”): the coach becomes a talking avatar with a comic
+bubble that shows exactly what is spoken, the speech cadence is configurable,
+lessons run as a step-by-step wizard, and puzzles are generated from the
+player's own games and broken lessons.
+
+- **Talking avatar and comic bubble** — the header carries a coach portrait
+  (`#coachAvatar`, decorative, `aria-hidden`) and `#coachBubble`, a
+  `role="status" aria-live="polite"` bubble. Both the spoken clip and the bubble
+  text come from one source, `chesscoach/static/tts/manifest.json`: `app.js`
+  maps the intent to a clip and renders that clip's `text`, so the bubble says
+  precisely what the voice says. The bubble is the primary channel — it appears
+  even when audio is muted or `play()` is blocked, queues while a clip plays,
+  auto-hides 6 s after the clip ends, stays visible while hovered or focused,
+  and skips the bob/talk animation under `prefers-reduced-motion`.
+- **Configurable speech cadence** — `speech_mode` (`every_move`, `teaching`,
+  `off`) joins the existing `voice` master toggle and `voice_volume` slider.
+  `every_move` is the default in every section (Hrát, Trénink, Moje puzzle,
+  Practice) and comments on every player move; `teaching` keeps the voice for
+  lessons and puzzles only; `off` is silent. The single visible “Hlas trenéra”
+  control switches between `off` and the previous non-off mode. Queueing rules
+  are unchanged (newest wins, never cut mid-word) and the minimum gap drops to
+  900 ms in `every_move`.
+- **Coach voice v2** — the manifest is now a flat list where every clip carries
+  its own `text` (v2: `{version, voice, lang, generated, clips:[{intent, file,
+  text}]}`); the UI still accepts the v1 intent→files shape. 199 clips across
+  131 intents: nine verdicts, eleven game events, per-lesson goal/hint/explain,
+  puzzles, 24 beginner tips with variants, praise and warnings. Total
+  1,345,040 B, largest clip 15,128 B — inside the 2.5 MB / 40 kB budget at mono
+  22.05 kHz.
+- **Step-by-step lesson wizard** — a stepper (`1 / N` plus progress dots),
+  “Proč?” for the theory card, “Nápověda” for the hint (also spoken), an
+  automatic spoken explanation after the correct move and “Další” to advance.
+  The board keeps its keyboard cursor, so all 24 lessons stay playable without
+  a mouse.
+- **Puzzle deck from your own games** — `chesscoach/puzzles.py` scans stored web
+  games and imports for moves graded `blunder`, `mistake` or `miss` (solution
+  from the stored engine best move, otherwise a bounded re-analysis with
+  `COACH_REVIEW_DEPTH`) and also turns every unsolved or wrongly answered
+  lesson task into a card. A puzzle id is `sha1(fen|played_uci)[:12]`; the deck
+  is persisted to `~/.chess_coach_games/puzzles.json` through the atomic writer,
+  deduped by id, capped at 500 newest, and a corrupt file resets with one
+  warning instead of crashing. New API: `GET /api/puzzles`,
+  `GET /api/puzzles/next`, `POST /api/puzzles/attempt`, `POST /api/puzzles/scan`
+  and `DELETE /api/puzzles/<id>`, all behind the existing token and same-origin
+  rules. The new **Moje puzzle** section reuses the board and move pipeline via
+  `PuzzleGame` (`mode="puzzle"`), shows “Tvůj tah vs. nejlepší” after an
+  attempt, offers `Ukázat řešení`, `Další` and delete, and its empty state
+  explains where puzzles come from and offers “Prohledat moje partie”.
+- **Avatar set** — three coach portraits ship in
+  `chesscoach/static/avatars/` (`viktor`, `scholar`, `coach`), each a 256×256
+  PNG plus a 96×96 thumbnail; `GET /api/avatars` returns `id`, `file`, `thumb`,
+  `label` and `license`, and settings store only the id. `viktor` is the default;
+  an unknown id is rejected with `avatar_invalid` and the UI falls back to
+  `viktor` for anything it cannot render. Provenance and licences (owner photos for
+  `viktor`, CC0 clipart for the other two) are in `docs/avatars/LICENSE.md` and
+  are summarised in the READMEs.
+- **Settings** — `voice`, `voice_volume`, `speech_mode`, `avatar`, `bubble` and
+  `puzzle_hint` round-trip through `POST /api/settings` and are restored on
+  reload; an unknown speech mode or avatar id is rejected with the usual JSON
+  error.
 - **`chess-bot coach`** — one entry point for the local coach
   (`chesscoach/cli.py`, `chess-bot = chesscoach.cli:main`). It forwards every
   server flag (`--port`, `--host`, `--lang`, `--stockfish`, `--token`), and
   `chess-bot --port 9000` works without the subcommand. The startup banner now
   also prints `Otevři v prohlížeči: http://localhost:<port>` so the URL to open
   is visible without reading the log line.
+- Tests 205 → 340; the suite adds the puzzle deck and puzzle API, the TTS
+  manifest v2 budget, the avatar files and the frontend motion contracts, and
+  `tests/e2e_api.py` still drives the whole HTTP loop against real Stockfish.
+  The APK is versionCode 4 / versionName 1.2.0
+  (`chess-coach-1.2.0-arm64.apk`) and the service-worker cache key is
+  `coach-1.2.0`.
 
 ## 1.1.1 — 2026-12-12
 

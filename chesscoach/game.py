@@ -20,6 +20,7 @@ import chess
 
 from . import i18n, review, rules
 from . import lessons as lesson_data
+from . import puzzles as puzzle_data
 from .clock import Clock
 from .engine import EngineLike, Line, play_move
 
@@ -1075,4 +1076,166 @@ class LessonGame(Game):
     def state(self) -> dict[str, Any]:
         out = super().state()
         out["lesson"] = self.lesson_info()
+        return out
+
+
+class PuzzleGame(Game):
+    """A stored puzzle position played through the normal move pipeline.
+
+    The board is a normal :class:`Game` board (so ``legal``, drag/click and the
+    keyboard cursor work unchanged); the only difference is that a move is an
+    *attempt*: it is accepted, compared with the stored solution and the board
+    never hands the turn to a bot.  ``takeback`` resets the attempt.
+    """
+
+    def __init__(
+        self,
+        gid: str,
+        engine: EngineLike,
+        puzzle: puzzle_data.Puzzle,
+        *,
+        lang: str | None = None,
+        now: Callable[[], float] = time.monotonic,
+        on_change: Callable[[Game], None] | None = None,
+    ) -> None:
+        self.puzzle = puzzle
+        self.solved = bool(puzzle.solved)
+        self.attempts = 0
+        self.played_san: str | None = None
+        self.last_correct: bool | None = None
+        board = chess.Board(puzzle.fen)
+        color = "white" if board.turn == chess.WHITE else "black"
+        super().__init__(
+            gid,
+            engine,
+            player="puzzle",
+            color=color,
+            base=3600,
+            inc=0,
+            mode="training",
+            fen=puzzle.fen,
+            lang=lang,
+            now=now,
+            on_change=on_change,
+        )
+        # `MODES` only lists bot games; a puzzle keeps its own read-only mode tag.
+        self.mode = "puzzle"
+
+    def puzzle_info(self) -> dict[str, Any]:
+        """The puzzle block of ``state()`` — the solution stays hidden until solved."""
+        with self.lock:
+            info: dict[str, Any] = {
+                "id": self.puzzle.id,
+                "source": self.puzzle.source,
+                "fen": self.puzzle.fen,
+                "verdict": self.puzzle.verdict,
+                "origin": self.puzzle.origin,
+                "solved": self.solved,
+                "attempts": self.puzzle.attempts + self.attempts,
+                "correct": self.last_correct,
+                "played_san": self.played_san,
+            }
+            if self.solved:
+                info["solution"] = self.puzzle.solution
+                info["best_san"] = self.puzzle.best_san
+            return info
+
+    # ── lifecycle (no bot, no clock) ───────────────────────────────────────
+    def start(self) -> None:
+        with self.lock:
+            self.clock.stop()
+        self._refresh_eval()
+        self._notify()
+
+    def _start_bot_locked(self) -> None:
+        """A puzzle has no opponent."""
+        return
+
+    def _refresh_eval(self) -> None:
+        with self.lock:
+            self.eval_cp = self._terminal_eval_locked()
+
+    def _terminal_eval_locked(self) -> int:
+        if self.board.is_checkmate():
+            return MATE_CP if self.board.turn == chess.BLACK else -MATE_CP
+        return 0
+
+    # ── play ───────────────────────────────────────────────────────────────
+    def play(self, uci: str) -> dict[str, Any]:
+        with self.lock:
+            if self.solved or self.board.is_game_over(claim_draw=True):
+                return {"error": i18n.t("errors.game_over", self.lang), "state": self.state()}
+            if not self._is_player_turn_locked():
+                return {
+                    "error": i18n.t("errors.not_your_turn", self.lang),
+                    "turn": self._side(self.board.turn),
+                }
+            move = rules.normalise_uci(self.board, uci)
+            if move is None:
+                return {
+                    "error": i18n.t("errors.illegal_move", self.lang),
+                    "legal": self._legal_locked(),
+                    "state": self.state(),
+                }
+            san = self.board.san(move)
+            flags = rules.move_flags(self.board, move)
+            self.board.push(move)
+            self.moves.append(
+                {
+                    "ply": len(self.board.move_stack),
+                    "san": san,
+                    "uci": move.uci(),
+                    "color": self.my_color,
+                    "flags": flags,
+                }
+            )
+            correct = move.uci() == self.puzzle.solution
+            self.attempts += 1
+            self.played_san = san
+            self.last_correct = correct
+            self.solved = self.solved or correct
+            self.eval_cp = self._terminal_eval_locked()
+            out = self.state()
+            out["puzzle"] = self.puzzle_info()
+            out["puzzle"].update(
+                {
+                    "correct": correct,
+                    "played_san": san,
+                    "best_san": self.puzzle.best_san,
+                    "text": i18n.t(
+                        "coach.puzzle_correct" if correct else "coach.puzzle_wrong",
+                        self.lang,
+                        san=san,
+                        best=self.puzzle.best_san,
+                    ),
+                }
+            )
+        self._notify()
+        return out
+
+    def takeback(self) -> dict[str, Any]:
+        with self.lock:
+            if not self.board.move_stack:
+                return {
+                    "error": i18n.t("errors.nothing_to_take_back", self.lang),
+                    "state": self.state(),
+                }
+            self.board.pop()
+            if self.moves:
+                self.moves.pop()
+            self.solved = bool(self.puzzle.solved)
+            self.last_correct = None
+            self.played_san = None
+            out = self.state()
+        self._notify()
+        return out
+
+    def resign(self) -> dict[str, Any]:
+        # There is no opponent to resign to; leaving the puzzle keeps the deck.
+        return self.state()
+
+    # ── read model ─────────────────────────────────────────────────────────
+    def state(self) -> dict[str, Any]:
+        out = super().state()
+        out["puzzle"] = self.puzzle_info()
         return out

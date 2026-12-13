@@ -22,6 +22,7 @@
   <nav class="mode-switch" id="modeSwitch" aria-label="Režim">
     <button type="button" class="mode-btn on" data-section="play" data-i18n="play">Hrát</button>
     <button type="button" class="mode-btn" data-section="lessons" data-i18n="training">Trénink</button>
+    <button type="button" class="mode-btn" data-section="puzzles" data-i18n="puzzles">Moje puzzle</button>
     <button type="button" class="mode-btn" data-section="practice" data-i18n="practice">Practice</button>
   </nav>
   <div class="who" id="who" data-i18n="local_stockfish">lokální · Stockfish</div>
@@ -91,8 +92,13 @@
       </div>
       <div id="lessonList" class="lesson-list"></div>
       <div class="lesson-detail hidden" id="lessonDetail">
+        <div class="lesson-stepper" id="lessonStepper" role="group"
+             aria-label="Krok lekce" data-i18n-aria-label="lesson_step">
+          <div class="step-dots" id="lessonStepDots" aria-hidden="true"></div>
+          <span class="step-count" id="lessonStepCount"></span>
+        </div>
         <div class="lesson-title" id="lessonTitle"></div>
-        <div class="lesson-theory" id="lessonTheoryWrap">
+        <div class="lesson-theory hidden" id="lessonTheoryWrap">
           <h3 data-i18n="lesson_theory">Teorie</h3>
           <p id="lessonTheory"></p>
         </div>
@@ -100,9 +106,33 @@
         <div class="lesson-feedback hidden" id="lessonFeedback" role="status"
              aria-live="polite"></div>
         <div class="lesson-actions">
+          <button id="lessonTheoryBtn" class="ghost small" aria-expanded="false"
+                  aria-controls="lessonTheoryWrap" data-i18n="lesson_why">Proč?</button>
           <button id="lessonHintBtn" class="ghost small" data-i18n="lesson_hint">Nápověda</button>
-          <button id="lessonNextBtn" class="primary small hidden" data-i18n="lesson_next">Další lekce</button>
+          <button id="lessonNextBtn" class="primary small hidden" data-i18n="lesson_next">Další</button>
           <button id="lessonBackBtn" class="ghost small" data-i18n="lessons">Lekce</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card puzzle-card hidden" id="puzzlePanel">
+      <div class="card-head">
+        <h2 data-i18n="puzzles">Moje puzzle</h2>
+        <span class="tag" id="puzzleCount">0</span>
+      </div>
+      <div class="puzzle-tools">
+        <button id="puzzleScanBtn" class="ghost small" data-i18n="puzzle_scan">Prohledat moje partie</button>
+      </div>
+      <div id="puzzleList" class="puzzle-list"></div>
+      <div class="lesson-detail hidden" id="puzzleDetail">
+        <div class="lesson-title" id="puzzleTitle"></div>
+        <p class="muted small" id="puzzleMeta"></p>
+        <div class="lesson-feedback hidden" id="puzzleCompare" role="status" aria-live="polite"></div>
+        <div class="lesson-actions">
+          <button id="puzzleHintBtn" class="ghost small" data-i18n="lesson_hint">Nápověda</button>
+          <button id="puzzleRevealBtn" class="ghost small" data-i18n="puzzle_show_solution">Ukázat řešení</button>
+          <button id="puzzleNextBtn" class="primary small" data-i18n="puzzle_next">Další</button>
+          <button id="puzzleDeleteBtn" class="ghost small danger" data-i18n="delete">Smazat</button>
         </div>
       </div>
     </section>
@@ -128,16 +158,43 @@
       <label class="lbl" for="voiceVolume"><span data-i18n="voice_volume">Hlasitost hlasu</span>
         <output id="voiceVolumeOut">0.8</output></label>
       <input id="voiceVolume" type="range" min="0" max="1" step="0.05" value="0.8">
+      <label class="lbl" for="speechChips"><span data-i18n="speech_mode">Kdy mluvit</span></label>
+      <div class="chips" id="speechChips" role="group"
+           aria-label="Kdy mluvit" data-i18n-aria-label="speech_mode">
+        <button type="button" class="chip" data-speech="every_move" data-i18n="speech_every_move">Každý tah</button>
+        <button type="button" class="chip" data-speech="teaching" data-i18n="speech_teaching">Lekce a puzzle</button>
+        <button type="button" class="chip" data-speech="off" data-i18n="speech_off">Potichu</button>
+      </div>
+      <label class="lbl" for="avatarChips"><span data-i18n="avatar">Avatar</span>
+        <span class="muted small" data-i18n="avatar_hint">Vyber, kdo tě povede.</span></label>
+      <div class="chips avatar-chips" id="avatarChips" role="group"
+           aria-label="Avatar" data-i18n-aria-label="avatar"></div>
+      <label class="toggle" for="bubbleToggle">
+        <input type="checkbox" id="bubbleToggle" checked>
+        <span data-i18n="bubble">Komiksová bublina</span>
+      </label>
+      <label class="toggle" for="puzzleHintToggle">
+        <input type="checkbox" id="puzzleHintToggle" checked>
+        <span data-i18n="puzzle_hint">Nápověda u puzzlí</span>
+      </label>
     </section>
 
     <section class="card coach-card">
       <div class="card-head"><h2 data-i18n="coach">Kouč</h2><span class="tag" id="modeTag">Trénink</span></div>
+      <div class="coach-face">
+        <span class="coach-avatar-wrap">
+          <img id="coachAvatar" class="coach-avatar" src="avatars/viktor-96.png" alt="" aria-hidden="true" decoding="async">
+          <span id="coachMouth" class="coach-mouth" aria-hidden="true"></span>
+        </span>
+        <div class="coach-bubble hidden" id="coachBubble" role="status" aria-live="polite" aria-atomic="true"></div>
+      </div>
       <div id="coachBody" class="coach-body" data-i18n="no_moves">Zahraj tah na desce.</div>
     </section>
 
     <section class="card moves-card">
       <div class="card-head"><h2 data-i18n="moves">Tahy</h2><span class="muted" id="moveCount"></span></div>
-      <div id="moveList" class="move-list"></div>
+      <div id="moveList" class="move-list" tabindex="0" role="list"
+           aria-label="Tahy" data-i18n-aria-label="moves"></div>
     </section>
 
     <section class="card lib-card">

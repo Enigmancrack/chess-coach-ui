@@ -39,8 +39,42 @@
   /** Coach voice throttles: one clip per 2 s, same intent max every 4 s. */
   const TTS_MIN_GAP_MS = 2000;
   const TTS_REPEAT_MS = 4000;
+  /** every_move narrates each move, so it may speak twice as often. */
+  const TTS_GAP_EVERY_MOVE_MS = 900;
 
-  /** The 17 clip intents shipped in static/tts/manifest.json. */
+  /** Speech cadence modes mirrored from the server's SPEECH_MODES. */
+  const SPEECH_MODES = Object.freeze(['every_move', 'teaching', 'off']);
+
+  /** Cadence mode, falling back to `teaching` for junk input. */
+  function speechMode(mode) {
+    const value = String(mode || '');
+    return SPEECH_MODES.includes(value) ? value : 'teaching';
+  }
+
+  /** Minimum gap between two clips for a cadence mode (ms). */
+  function speechGap(mode) {
+    return speechMode(mode) === 'every_move' ? TTS_GAP_EVERY_MOVE_MS : TTS_MIN_GAP_MS;
+  }
+
+  /**
+   * Does the cadence mode speak in this section?
+   * `teaching` stays inside lessons and puzzles; `every_move` speaks everywhere
+   * (verdict of every player move plus coach tips); `off` is silent.
+   */
+  function speechAllowed(mode, section) {
+    const current = speechMode(mode);
+    if (current === 'off') return false;
+    if (current === 'every_move') return true;
+    const where = String(section || '');
+    return where === 'lessons' || where === 'puzzles';
+  }
+
+  /**
+   * The 17 base intents `ttsIntent` can return from a move event. The manifest
+   * itself ships 131 intents / 199 clips: the rest come from `commentaryIntent`
+   * (tips, praise, warnings, captures, game end), from `announceEloShift`
+   * (`elo.*`) and from the server-driven lesson/puzzle flows.
+   */
   const TTS_INTENTS = Object.freeze([
     'game.start', 'move.best', 'move.good', 'move.inaccuracy',
     'move.mistake', 'move.blunder', 'capture.good', 'check',
@@ -321,6 +355,26 @@
   /* ── coach voice (pure mapping + throttles) ───────────────────────────── */
 
   /**
+   * Mouth box per avatar as fractions of the square avatar image (256×256).
+   * Viktor is the cartoon portrait: the mouth sits at ~40 % x / 78 % y, a
+   * narrow 9.5 % × 3.6 % slot. Scholar is an owl (no beak drawn), so the flap
+   * stays a subtle lower-middle hint. Coach is a knight piece — `null` means
+   * no overlay at all. Unknown ids fall back to Viktor's box.
+   */
+  const AVATAR_MOUTH = Object.freeze({
+    viktor: Object.freeze({ x: 0.400, y: 0.780, w: 0.095, h: 0.036 }),
+    scholar: Object.freeze({ x: 0.440, y: 0.700, w: 0.120, h: 0.045 }),
+    coach: null
+  });
+
+  /** Mouth box for an avatar id; null for pieces, Viktor's box when unknown. */
+  function mouthBox(id) {
+    const key = String(id || '');
+    if (Object.prototype.hasOwnProperty.call(AVATAR_MOUTH, key)) return AVATAR_MOUTH[key];
+    return AVATAR_MOUTH.viktor;
+  }
+
+  /**
    * Spoken intent for a finished move or lesson step.
    *
    * Priority goes from the most specific game event (a lesson verdict, the end
@@ -351,6 +405,73 @@
     return verdict;
   }
 
+  /** Rotating fallback tips (tip.1 … tip.24) for an unremarkable move. */
+  const TIP_INTENTS = Object.freeze(
+    Array.from({ length: 24 }, (_, index) => `tip.${index + 1}`)
+  );
+
+  /** A rotating tip intent; any seed works, the index wraps. */
+  function tipIntent(seed) {
+    const index = Math.abs(Math.floor(Number(seed) || 0)) % TIP_INTENTS.length;
+    return TIP_INTENTS[index];
+  }
+
+  /**
+   * Coaching aside for an analysed player move: streaks, captures, sacrifices,
+   * opening theory, the clock, the end of the game and a rotating tip when the
+   * move itself says nothing special. Returns null only when nothing applies.
+   */
+  function commentaryIntent(event) {
+    const item = event || {};
+    if (item.over) {
+      if (!item.result || item.result === '1/2-1/2') return 'game.end.draw';
+      const won = (item.result === '1-0') === (item.myColor !== 'black');
+      return won ? 'game.end.win' : 'game.end.loss';
+    }
+    const streak = Number(item.streak) || 0;
+    if (streak >= 5) return 'praise.streak5';
+    if (streak >= 3 && streak % 3 === 0) return 'praise.streak3';
+    if (item.hanging) return 'warn.hanging';
+    if (item.capture && Number(item.gain) >= 200) return 'capture.big';
+    if (item.capture && item.verdict && !BAD_VERDICTS.includes(item.verdict)) {
+      return 'capture.good';
+    }
+    if (item.book) return 'move.book';
+    const seconds = Number(item.seconds);
+    if (Number.isFinite(seconds) && seconds <= 10) return 'tenseconds';
+    if (Number.isFinite(seconds) && seconds <= 30) return 'warn.time';
+    return tipIntent(item.tipSeed);
+  }
+
+  /** Verdicts that keep or extend a good streak. */
+  const GOOD_VERDICTS = Object.freeze([
+    'brilliant', 'great', 'best', 'good', 'book'
+  ]);
+  const BAD_VERDICTS = Object.freeze(['inaccuracy', 'mistake', 'miss', 'blunder']);
+
+  /**
+   * Who owns an intent: the frontend speaks `frontend` families, the server
+   * drives the lesson/puzzle flows. Used by the manifest coverage test.
+   */
+  const INTENT_OWNERS = Object.freeze({
+    frontend: Object.freeze([
+      'move.', 'capture.', 'castle', 'check', 'checkmate.', 'draw', 'promotion',
+      'game.', 'tip.', 'praise.', 'warn.', 'tenseconds', 'elo.'
+    ]),
+    server: Object.freeze(['lesson.', 'puzzle.'])
+  });
+
+  /** 'frontend' | 'server' | null for a manifest intent. */
+  function intentOwner(intent) {
+    const value = String(intent || '');
+    for (const owner of Object.keys(INTENT_OWNERS)) {
+      for (const prefix of INTENT_OWNERS[owner]) {
+        if (value === prefix || value.startsWith(prefix)) return owner;
+      }
+    }
+    return null;
+  }
+
   /**
    * Throttle gate for the coach voice.  `history` is
    * `{lastAt, intents: {[intent]: timestamp}}`; timestamps are milliseconds.
@@ -367,13 +488,82 @@
     return true;
   }
 
-  /** Clip path from the manifest; null when the intent has no audio. */
-  function pickClip(clips, intent, seed) {
+  /**
+   * Normalise both manifest shapes into `{intent: [{clip, text}]}`.
+   *
+   * v1: `{intent: ['<clip file>', ...]}` (a bare string counts as one clip).
+   * v2: `{version: 2, clips: [{intent, file, text}]}`.
+   * Anything unreadable is skipped, so a broken manifest never throws.
+   */
+  function normaliseClips(payload) {
+    const out = {};
+    if (!payload || typeof payload !== 'object') return out;
+    const list = Array.isArray(payload)
+      ? payload
+      : (Array.isArray(payload.clips) ? payload.clips : null);
+    const push = (intent, clip, text) => {
+      if (!intent || !clip) return;
+      if (!out[intent]) out[intent] = [];
+      out[intent].push({ clip: String(clip), text: text ? String(text) : '' });
+    };
+    if (list) {
+      list.forEach((item) => {
+        if (!item || typeof item !== 'object') return;
+        push(item.intent, item.file || item.clip, item.text);
+      });
+      return out;
+    }
+    Object.keys(payload).forEach((intent) => {
+      if (intent === 'version' || intent === 'voice' || intent === 'lang') return;
+      const value = payload[intent];
+      const items = Array.isArray(value) ? value : [value];
+      items.forEach((item) => {
+        if (typeof item === 'string') push(intent, item, '');
+        else if (item && typeof item === 'object') push(intent, item.file || item.clip, item.text);
+      });
+    });
+    return out;
+  }
+
+  /** One `{clip, text}` entry from a manifest (raw or normalised); null if none. */
+  function pickEntry(clips, intent, seed) {
     if (!clips || typeof clips !== 'object') return null;
     const list = clips[intent];
     if (!Array.isArray(list) || !list.length) return null;
     const index = Math.abs(Math.floor(Number(seed) || 0)) % list.length;
-    return String(list[index]);
+    const item = list[index];
+    if (typeof item === 'string') return { clip: String(item), text: '' };
+    if (!item || typeof item !== 'object') return null;
+    const clip = item.clip || item.file;
+    if (!clip) return null;
+    return { clip: String(clip), text: item.text ? String(item.text) : '' };
+  }
+
+  /** Clip path from the manifest; null when the intent has no audio. */
+  function pickClip(clips, intent, seed) {
+    const entry = pickEntry(clips, intent, seed);
+    return entry ? entry.clip : null;
+  }
+
+  /** Comic-bubble text of the clip that would play; '' for v1 manifests. */
+  function pickText(clips, intent, seed) {
+    const entry = pickEntry(clips, intent, seed);
+    return entry ? entry.text : '';
+  }
+
+  /** Intent whose clip text equals `text` (coach tips); null when none matches. */
+  function intentForText(clips, text) {
+    const wanted = String(text || '').trim();
+    if (!wanted || !clips || typeof clips !== 'object') return null;
+    for (const intent of Object.keys(clips)) {
+      const list = clips[intent];
+      if (!Array.isArray(list)) continue;
+      for (const item of list) {
+        if (!item || typeof item !== 'object' || !item.text) continue;
+        if (String(item.text).trim() === wanted) return intent;
+      }
+    }
+    return null;
   }
 
   /* ── accessibility helpers ────────────────────────────────────────────── */
@@ -395,6 +585,25 @@
   /** Full screen-reader label for one square: "e4, bílý pěšec". */
   function squareLabel(square, code, lang) {
     return `${String(square || '')}, ${pieceLabel(code, lang)}`;
+  }
+
+  /**
+   * Target ply for a key pressed inside the move list. `current` is the ply the
+   * list shows (0 = starting position), `total` the number of plies.
+   * Returns null for keys the list does not own, so the caller ignores them.
+   */
+  function listPly(key, current, total) {
+    const max = Math.max(0, Math.floor(Number(total) || 0));
+    const at = clamp(Math.floor(Number(current) || 0), 0, max);
+    switch (String(key || '')) {
+      case 'ArrowRight': return Math.min(at + 1, max);
+      case 'ArrowLeft': return Math.max(at - 1, 0);
+      case 'ArrowUp':
+      case 'End': return max;
+      case 'ArrowDown':
+      case 'Home': return 0;
+      default: return null;
+    }
   }
 
   /**
@@ -469,7 +678,11 @@
     LONG_PRESS_MS,
     TTS_MIN_GAP_MS,
     TTS_REPEAT_MS,
+    TTS_GAP_EVERY_MOVE_MS,
     TTS_INTENTS,
+    TIP_INTENTS,
+    SPEECH_MODES,
+    AVATAR_MOUTH,
     VERDICT_INTENT,
     clamp,
     easeInOutCubic,
@@ -490,9 +703,24 @@
     ttsIntent,
     shouldSpeak,
     pickClip,
+    pickEntry,
+    pickText,
+    intentForText,
+    normaliseClips,
+    speechMode,
+    speechGap,
+    speechAllowed,
+    mouthBox,
+    tipIntent,
+    commentaryIntent,
+    intentOwner,
+    GOOD_VERDICTS,
+    BAD_VERDICTS,
+    INTENT_OWNERS,
     pieceLabel,
     squareLabel,
     cursorSquare,
+    listPly,
     reducedMotion
   };
 }));

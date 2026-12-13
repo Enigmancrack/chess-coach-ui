@@ -33,6 +33,7 @@ import chess
 from . import __version__, i18n, importer
 from . import game as game_mod
 from . import lessons as lesson_data
+from . import puzzles as puzzle_data
 from .android_engine import AndroidEngine
 from .engine import DEFAULT_STOCKFISH, StockfishEngine
 from .storage import LessonProgress, WebGameStore
@@ -54,15 +55,25 @@ GAMES_LOCK = threading.Lock()
 RESTORE_LOCK = threading.Lock()
 WEB_STORE = WebGameStore()
 LESSON_PROGRESS = LessonProgress()
+PUZZLES = puzzle_data.PuzzleDeck()
 # Server-wide default language; per-request `lang` (query/body) wins.
 SETTINGS: dict[str, Any] = {
     "lang": i18n.resolve(),
     "elo": None,  # None = full strength (no ELO limiting)
     "elo_adaptive": None,  # what adaptive play has drifted to, clamped 800-2100
     "adaptive": False,
-    "voice": False,
+    "voice": True,
     "voice_volume": 0.8,
+    "speech_mode": "every_move",
+    "avatar": "viktor",
+    "bubble": True,
+    "puzzle_hint": True,
 }
+#: Speech cadence: every move, only lessons/puzzles, or silent.
+SPEECH_MODES = ("every_move", "teaching", "off")
+#: Avatars shipped in `static/avatars/` (files are produced by the asset task).
+AVATAR_IDS = ("viktor", "scholar", "coach")
+AVATAR_LICENSE = {"viktor": "owner", "scholar": "CC0", "coach": "CC0"}
 #: Presets the UI offers; anything in 800-2400 is accepted from the client.
 ELO_PRESETS = (800, 1000, 1200, 1500, 1800, 2100)
 ELO_ADAPT_MIN = 800
@@ -234,6 +245,54 @@ def voice_volume() -> float:
     return max(0.0, min(1.0, value))
 
 
+def speech_mode() -> str:
+    """`every_move` | `teaching` | `off`; junk in the settings file reads as default.
+
+    The server owns this default: anything unknown (or missing) becomes
+    ``every_move``, matching the 1.2.0 settings contract, never ``teaching``.
+    """
+    value = str(SETTINGS.get("speech_mode") or "").strip().lower()
+    return value if value in SPEECH_MODES else "every_move"
+
+
+def avatar_id() -> str:
+    value = str(SETTINGS.get("avatar") or "viktor").strip().lower()
+    return value if value else "viktor"
+
+
+def _avatar_asset(directory: Path, name: str, fallback: str | None = None) -> str:
+    """A static path relative to `static/` for the first existing avatar file.
+
+    Missing files are fine (the metadata ships before the artwork), but the
+    answer never leaves ``static/avatars/``.
+    """
+    for suffix in (".png", ".svg", ".webp", ".jpg"):
+        candidate = directory / f"{name}{suffix}"
+        if candidate.is_file():
+            return f"avatars/{candidate.name}"
+    if fallback is not None:
+        return fallback
+    return f"avatars/{name}.svg"
+
+
+def avatars_payload(lang: str | None = None) -> list[dict[str, Any]]:
+    text = lang or current_lang()
+    directory = STATIC / "avatars"
+    out: list[dict[str, Any]] = []
+    for avatar in AVATAR_IDS:
+        file = _avatar_asset(directory, avatar)
+        out.append(
+            {
+                "id": avatar,
+                "file": file,
+                "thumb": _avatar_asset(directory, f"{avatar}-96", fallback=file),
+                "label": i18n.t(f"ui.avatar_{avatar}", text),
+                "license": AVATAR_LICENSE.get(avatar, "CC0"),
+            }
+        )
+    return out
+
+
 def effective_elo() -> int | None:
     """The ELO the bot actually plays at right now (None = unlimited).
 
@@ -289,8 +348,13 @@ def settings_payload(lang: str | None = None) -> dict[str, Any]:
         "auth_required": bool(TOKEN),
         "elo": SETTINGS.get("elo"),
         "adaptive": _as_bool(SETTINGS.get("adaptive")),
-        "voice": _as_bool(SETTINGS.get("voice")),
+        "voice": _as_bool(SETTINGS.get("voice"), True),
         "voice_volume": voice_volume(),
+        "speech_mode": speech_mode(),
+        "avatar": avatar_id(),
+        "bubble": _as_bool(SETTINGS.get("bubble"), True),
+        "puzzle_hint": _as_bool(SETTINGS.get("puzzle_hint"), True),
+        "avatar_ids": list(AVATAR_IDS),
         "elo_presets": list(ELO_PRESETS),
         "elo_effective": effective_elo(),
     }
@@ -326,6 +390,25 @@ def update_settings(body: dict[str, Any], lang: str) -> dict[str, Any]:
                 raise ValueError(i18n.t("errors.elo_invalid", lang))
     adaptive = _as_bool(body.get("adaptive")) if "adaptive" in body else None
     voice = _as_bool(body.get("voice")) if "voice" in body else None
+    mode: str | None = None
+    if "speech_mode" in body:
+        raw_mode = str(body.get("speech_mode") or "").strip().lower()
+        if raw_mode not in SPEECH_MODES:
+            raise ValueError(i18n.t("errors.speech_mode_invalid", lang))
+        mode = raw_mode
+    avatar: str | None = None
+    if "avatar" in body:
+        raw_avatar = str(body.get("avatar") or "").strip().lower()
+        if (
+            not raw_avatar
+            or len(raw_avatar) > 32
+            or not all(char.isalnum() or char in "_-" for char in raw_avatar)
+            or raw_avatar not in AVATAR_IDS
+        ):
+            raise ValueError(i18n.t("errors.avatar_invalid", lang))
+        avatar = raw_avatar
+    bubble = _as_bool(body.get("bubble")) if "bubble" in body else None
+    puzzle_hint = _as_bool(body.get("puzzle_hint")) if "puzzle_hint" in body else None
     volume: float | None = None
     if "voice_volume" in body:
         raw_volume = body.get("voice_volume")
@@ -353,6 +436,14 @@ def update_settings(body: dict[str, Any], lang: str) -> dict[str, Any]:
                 SETTINGS["elo_adaptive"] = seed
     if voice is not None:
         SETTINGS["voice"] = voice
+    if mode is not None:
+        SETTINGS["speech_mode"] = mode
+    if avatar is not None:
+        SETTINGS["avatar"] = avatar
+    if bubble is not None:
+        SETTINGS["bubble"] = bubble
+    if puzzle_hint is not None:
+        SETTINGS["puzzle_hint"] = puzzle_hint
     if volume is not None:
         SETTINGS["voice_volume"] = volume
     return settings_payload()
@@ -464,6 +555,40 @@ def new_game(body: dict[str, Any]) -> dict[str, Any]:
     return game.state()
 
 
+# ── puzzles ────────────────────────────────────────────────────────────────
+def find_puzzle_game(puzzle_id: str) -> Any:
+    """Reuse a live puzzle board so a refresh keeps the attempt."""
+    with GAMES_LOCK:
+        for candidate in GAMES.values():
+            if (
+                isinstance(candidate, game_mod.PuzzleGame)
+                and candidate.puzzle.id == puzzle_id
+                and not candidate.solved
+            ):
+                return candidate
+    return None
+
+
+def start_puzzle(puzzle_id: str, lang: str) -> dict[str, Any]:
+    """``{puzzle, state}`` for one card; raises LookupError for a stale id."""
+    card = PUZZLES.get(puzzle_id)
+    if card is None:
+        raise LookupError(i18n.t("errors.unknown_puzzle", lang, value=puzzle_id))
+    game = find_puzzle_game(card.id)
+    if game is None:
+        game = game_mod.PuzzleGame(uuid.uuid4().hex[:10], ENGINE, card, lang=lang)
+        put_game(game.gid, game)
+        game.start()
+    return {
+        "puzzle": puzzle_data.puzzle_card(card, lang),
+        "state": game.state(),
+    }
+
+
+def puzzle_deck(lang: str) -> dict[str, Any]:
+    return puzzle_data.deck_payload(PUZZLES, lang)
+
+
 def is_loopback_host(host: str) -> bool:
     if host in ("localhost",):
         return True
@@ -512,7 +637,7 @@ class Handler(SimpleHTTPRequestHandler):
         )
         super().end_headers()
 
-    def _json(self, payload: dict[str, Any], status: int = HTTPStatus.OK) -> None:
+    def _json(self, payload: Any, status: int = HTTPStatus.OK) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(int(status))
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -627,6 +752,10 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/themes":
             self._json(themes())
             return
+        if path == "/api/avatars":
+            # Metadata only (ids + static paths); the artwork may land later.
+            self._json(avatars_payload(self._lang()))
+            return
         if path == "/api/settings":
             self._json(settings_payload())
             return
@@ -657,6 +786,23 @@ class Handler(SimpleHTTPRequestHandler):
                     "theory": lesson_data.theory(lesson, self._lang()),
                 }
             )
+            return
+        if path == "/api/puzzles":
+            self._json(puzzle_deck(self._lang()))
+            return
+        if path == "/api/puzzles/next":
+            card = PUZZLES.next()
+            if card is None:
+                self._json({"puzzle": None})
+                return
+            self._json(start_puzzle(card.id, self._lang()))
+            return
+        if path.startswith("/api/puzzles/"):
+            puzzle_id = path.split("/api/puzzles/", 1)[1].strip("/")
+            try:
+                self._json(start_puzzle(puzzle_id, self._lang()))
+            except LookupError as exc:
+                self._json({"error": str(exc)}, HTTPStatus.NOT_FOUND)
             return
         if path == "/api/games":
             web = [web_summary(record) for record in WEB_STORE.list()]
@@ -772,6 +918,68 @@ class Handler(SimpleHTTPRequestHandler):
             except ValueError as exc:
                 self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
             return
+        if path == "/api/puzzles/scan":
+            try:
+                self._json(
+                    puzzle_data.scan(
+                        PUZZLES,
+                        engine=ENGINE,
+                        web_store=WEB_STORE,
+                        progress=LESSON_PROGRESS,
+                    )
+                )
+            except Exception as exc:  # pragma: no cover - defensive, scan is tolerant
+                self._json(
+                    {"error": i18n.t("errors.scan_failed", body_lang(body)), "detail": str(exc)},
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                )
+            return
+        if path == "/api/puzzles/attempt":
+            lang = body_lang(body)
+            puzzle_id = str(body.get("id") or "").strip()
+            uci = str(body.get("uci") or "").strip()
+            if not puzzle_id or not uci:
+                self._json(
+                    {"error": i18n.t("errors.puzzle_attempt_invalid", lang)},
+                    HTTPStatus.BAD_REQUEST,
+                )
+                return
+            result = PUZZLES.attempt(puzzle_id, uci)
+            if result is None:
+                self._json(
+                    {
+                        "error": i18n.t(
+                            "errors.unknown_puzzle", lang, value=puzzle_id
+                        )
+                    },
+                    HTTPStatus.NOT_FOUND,
+                )
+                return
+            if "puzzle" not in result:
+                self._json(
+                    {"error": i18n.t("errors.puzzle_move_invalid", lang)},
+                    HTTPStatus.BAD_REQUEST,
+                )
+                return
+            card = result["puzzle"]
+            parsed = puzzle_data.Puzzle.from_dict(card.to_dict())
+            correct = bool(result.get("correct"))
+            text = i18n.t(
+                "coach.puzzle_correct" if correct else "coach.puzzle_wrong",
+                lang,
+                san=result.get("played_san") or "",
+                best=card.best_san,
+            )
+            self._json(
+                {
+                    "correct": correct,
+                    "best_san": card.best_san,
+                    "played_san": result.get("played_san"),
+                    "text": text,
+                    "puzzle": puzzle_data.puzzle_card(parsed or card, lang),
+                }
+            )
+            return
         if path in ("/api/move", "/api/takeback", "/api/resign", "/api/review"):
             game = get_game(str(body.get("gid") or ""))
             if game is None:
@@ -780,13 +988,22 @@ class Handler(SimpleHTTPRequestHandler):
                 )
                 return
             if path == "/api/move":
+                task_index = game.task_index if isinstance(game, game_mod.LessonGame) else 0
                 out = game.play(str(body.get("uci") or ""))
                 if "error" in out and "state" not in out:
                     out["state"] = game.state()
                 if isinstance(game, game_mod.LessonGame):
                     verdict = out.get("lesson") or {}
+                    correct = "error" not in out and bool(verdict.get("correct"))
+                    LESSON_PROGRESS.mark_task(game.lesson_id, task_index, correct=correct)
                     if "error" not in out and verdict.get("done"):
                         LESSON_PROGRESS.mark(game.lesson_id)
+                elif isinstance(game, game_mod.PuzzleGame):
+                    puzzle_block = out.get("puzzle") or {}
+                    if "correct" in puzzle_block:
+                        PUZZLES.record(
+                            game.puzzle.id, correct=bool(puzzle_block.get("correct"))
+                        )
                 else:
                     maybe_adapt(game, out.get("state") or out)
                 self._json(out, HTTPStatus.BAD_REQUEST if "error" in out else HTTPStatus.OK)
@@ -840,6 +1057,24 @@ class Handler(SimpleHTTPRequestHandler):
                     "game": importer.summary(record),
                     "state": imported.state(),
                 }
+            )
+            return
+        self._json({"error": i18n.t("errors.unknown_endpoint", self._lang())}, HTTPStatus.NOT_FOUND)
+
+    # ── DELETE ─────────────────────────────────────────────────────────────
+    def do_DELETE(self) -> None:  # noqa: N802 (http.server API)
+        path = urlparse(self.path).path
+        if not self._origin_ok():
+            self._json({"error": i18n.t("errors.forbidden", self._lang())}, HTTPStatus.FORBIDDEN)
+            return
+        if not self._require_auth():
+            return
+        if path.startswith("/api/puzzles/"):
+            puzzle_id = path.split("/api/puzzles/", 1)[1].strip("/")
+            deleted = PUZZLES.delete(puzzle_id) if puzzle_id else False
+            self._json(
+                {"ok": deleted, "id": puzzle_id},
+                HTTPStatus.OK if deleted else HTTPStatus.NOT_FOUND,
             )
             return
         self._json({"error": i18n.t("errors.unknown_endpoint", self._lang())}, HTTPStatus.NOT_FOUND)

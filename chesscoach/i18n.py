@@ -44,6 +44,12 @@ class ErrorText(TypedDict):
     lesson_takeback: str
     elo_invalid: str
     volume_invalid: str
+    unknown_puzzle: str
+    puzzle_move_invalid: str
+    puzzle_attempt_invalid: str
+    avatar_invalid: str
+    speech_mode_invalid: str
+    scan_failed: str
 
 
 class CategoryText(TypedDict):
@@ -68,6 +74,9 @@ class CoachText(TypedDict):
     good: str
     generic: str
     better: str
+    puzzle_correct: str
+    puzzle_wrong: str
+    puzzle_reveal: str
 
 
 class ReviewText(TypedDict):
@@ -309,6 +318,28 @@ class UiText(TypedDict):
     adaptive_hint: str
     voice: str
     voice_volume: str
+    speech_mode: str
+    speech_every_move: str
+    speech_teaching: str
+    speech_off: str
+    avatar: str
+    avatar_hint: str
+    avatar_viktor: str
+    avatar_scholar: str
+    avatar_coach: str
+    bubble: str
+    puzzle_hint: str
+    puzzles: str
+    puzzle_source_game: str
+    puzzle_source_lesson: str
+    puzzle_next: str
+    puzzle_show_solution: str
+    puzzle_your_move: str
+    puzzle_best: str
+    puzzle_empty: str
+    puzzle_scan: str
+    puzzle_attempts: str
+    puzzle_solved: str
 
 
 class Catalog(TypedDict):
@@ -758,6 +789,12 @@ STRINGS["cs"] = cast(
             "lesson_takeback": "lekci nelze vracet — spusť ji znovu",
             "elo_invalid": "ELO musí být 800 až 2400 (nebo prázdné)",
             "volume_invalid": "hlasitost musí být 0 až 1",
+            "unknown_puzzle": "neznámé puzzle: {value}",
+            "puzzle_move_invalid": "tohle v puzzle nejde zahrát",
+            "puzzle_attempt_invalid": "chybí id nebo tah",
+            "avatar_invalid": "neplatný avatar",
+            "speech_mode_invalid": "neznámý režim řeči",
+            "scan_failed": "prohledání partií selhalo",
             "unauthorized": "chybí přístupový token",
             "forbidden": "zamítnuto",
             "unsupported_media": "čekám JSON",
@@ -784,6 +821,9 @@ STRINGS["cs"] = cast(
             "good": "{san} je dobrý tah.",
             "generic": "{san} je {label}.",
             "better": " Lepší bylo {best} (−{loss} cp).",
+            "puzzle_correct": "Přesně tak — {san} je řešení.",
+            "puzzle_wrong": "To není ono. Nejlepší byl {best}.",
+            "puzzle_reveal": "Řešení je {best}.",
         },
         "review": {
             "accuracy": "Přesnost {accuracy} % ({band}).",
@@ -1011,6 +1051,28 @@ STRINGS["cs"] = cast(
             "adaptive_hint": "Po každé partii se úroveň posune podle výsledku.",
             "voice": "Hlas trenéra",
             "voice_volume": "Hlasitost hlasu",
+            "speech_mode": "Kdy mluvit",
+            "speech_every_move": "Každý tah",
+            "speech_teaching": "Lekce a puzzle",
+            "speech_off": "Potichu",
+            "avatar": "Avatar",
+            "avatar_hint": "Vyber, kdo tě povede.",
+            "avatar_viktor": "Viktor",
+            "avatar_scholar": "Učitel",
+            "avatar_coach": "Trenér",
+            "bubble": "Komiksová bublina",
+            "puzzle_hint": "Nápověda u puzzlí",
+            "puzzles": "Moje puzzle",
+            "puzzle_source_game": "z partie",
+            "puzzle_source_lesson": "z lekce",
+            "puzzle_next": "Další",
+            "puzzle_show_solution": "Ukázat řešení",
+            "puzzle_your_move": "Tvůj tah",
+            "puzzle_best": "nejlepší",
+            "puzzle_empty": "Zatím žádné puzzle. Vzniknou z tvých partií a nevyřešených lekcí.",
+            "puzzle_scan": "Prohledat moje partie",
+            "puzzle_attempts": "pokusů",
+            "puzzle_solved": "Vyřešeno",
         },
         "server": {
             "start": "chess-coach-ui na http://{host}:{port}  (engine {engine})",
@@ -1051,6 +1113,12 @@ STRINGS["en"] = cast(
             "lesson_takeback": "a lesson cannot be taken back — start it again",
             "elo_invalid": "ELO must be between 800 and 2400 (or empty)",
             "volume_invalid": "volume must be between 0 and 1",
+            "unknown_puzzle": "unknown puzzle: {value}",
+            "puzzle_move_invalid": "that move cannot be played in this puzzle",
+            "puzzle_attempt_invalid": "missing puzzle id or move",
+            "avatar_invalid": "invalid avatar",
+            "speech_mode_invalid": "unknown speech mode",
+            "scan_failed": "scanning the stored games failed",
             "unauthorized": "a token is required",
             "forbidden": "forbidden",
             "unsupported_media": "expected JSON",
@@ -1077,6 +1145,9 @@ STRINGS["en"] = cast(
             "good": "{san} is a good move.",
             "generic": "{san} is classed as {label}.",
             "better": " Better was {best} (−{loss} cp).",
+            "puzzle_correct": "Exactly right — {san} is the solution.",
+            "puzzle_wrong": "Not quite. The best move was {best}.",
+            "puzzle_reveal": "The solution is {best}.",
         },
         "review": {
             "accuracy": "Accuracy {accuracy} % ({band}).",
@@ -1303,6 +1374,28 @@ STRINGS["en"] = cast(
             "adaptive_hint": "After each game the level shifts with the result.",
             "voice": "Coach voice",
             "voice_volume": "Voice volume",
+            "speech_mode": "When to speak",
+            "speech_every_move": "Every move",
+            "speech_teaching": "Lessons and puzzles",
+            "speech_off": "Silent",
+            "avatar": "Avatar",
+            "avatar_hint": "Pick who guides you.",
+            "avatar_viktor": "Viktor",
+            "avatar_scholar": "Scholar",
+            "avatar_coach": "Coach",
+            "bubble": "Comic bubble",
+            "puzzle_hint": "Puzzle hint",
+            "puzzles": "My puzzles",
+            "puzzle_source_game": "from a game",
+            "puzzle_source_lesson": "from a lesson",
+            "puzzle_next": "Next",
+            "puzzle_show_solution": "Show solution",
+            "puzzle_your_move": "Your move",
+            "puzzle_best": "best",
+            "puzzle_empty": "No puzzles yet. They come from your games and unsolved lessons.",
+            "puzzle_scan": "Scan my games",
+            "puzzle_attempts": "attempts",
+            "puzzle_solved": "Solved",
         },
         "server": {
             "start": "chess-coach-ui on http://{host}:{port}  (engine {engine})",

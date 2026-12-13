@@ -155,8 +155,11 @@ class LessonProgress:
             self._warn(exc)
             return {}
         completed = data.get("completed")
-        if not isinstance(completed, list):
+        if completed is not None and not isinstance(completed, list):
             return {}
+        tasks = data.get("tasks")
+        if tasks is not None and not isinstance(tasks, dict):
+            data.pop("tasks", None)
         return data
 
     def completed(self) -> set[str]:
@@ -171,14 +174,67 @@ class LessonProgress:
         done = [item for item in data.get("completed", []) if isinstance(item, str)]
         if lesson_id not in done:
             done.append(lesson_id)
-        payload = {"completed": sorted(done), "updated": time.time()}
+        payload = {
+            "completed": sorted(done),
+            "tasks": data.get("tasks") or {},
+            "updated": time.time(),
+        }
         try:
             atomic_write_json(self.path, payload)
         except OSError as exc:
             self._warn(exc)
 
+    # ── per-task state (feeds the puzzle deck) ─────────────────────────────
+    def task_key(self, lesson_id: str, index: int) -> str:
+        return f"{lesson_id}:{int(index)}"
+
+    def mark_task(self, lesson_id: str, index: int, *, correct: bool) -> None:
+        """One answered task: solved stays solved, a wrong answer is counted."""
+        lesson_id = str(lesson_id or "").strip()
+        if not lesson_id:
+            return
+        key = self.task_key(lesson_id, index)
+        data = self.read()
+        tasks: dict[str, Any] = dict(data.get("tasks") or {})
+        row = tasks.get(key)
+        row = dict(row) if isinstance(row, dict) else {}
+        wrong = int(row.get("wrong") or 0)
+        if not correct:
+            wrong += 1
+        tasks[key] = {
+            "solved": bool(row.get("solved")) or bool(correct),
+            "wrong": wrong,
+            "updated": time.time(),
+        }
+        payload = {
+            "completed": sorted(
+                str(item) for item in data.get("completed", []) if isinstance(item, str)
+            ),
+            "tasks": tasks,
+            "updated": time.time(),
+        }
+        try:
+            atomic_write_json(self.path, payload)
+        except OSError as exc:
+            self._warn(exc)
+
+    def task_state(self, lesson_id: str, index: int) -> dict[str, Any]:
+        row = (self.read().get("tasks") or {}).get(self.task_key(lesson_id, index))
+        if not isinstance(row, dict):
+            return {"solved": False, "wrong": 0}
+        return {
+            "solved": bool(row.get("solved")),
+            "wrong": int(row.get("wrong") or 0),
+        }
+
+    def solved_tasks(self) -> set[str]:
+        tasks = self.read().get("tasks")
+        if not isinstance(tasks, dict):
+            return set()
+        return {key for key, row in tasks.items() if isinstance(row, dict) and row.get("solved")}
+
     def clear(self) -> None:
         try:
-            atomic_write_json(self.path, {"completed": [], "updated": time.time()})
+            atomic_write_json(self.path, {"completed": [], "tasks": {}, "updated": time.time()})
         except OSError as exc:
             self._warn(exc)

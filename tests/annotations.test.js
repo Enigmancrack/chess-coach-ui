@@ -52,6 +52,7 @@ test('toggleArrow toggles the same from/to arrow off regardless of color', () =>
   assert.equal(s.toggleArrow('e2', 'e4', 'red'), true);
   assert.equal(s.arrows.size, 1);
   assert.equal(s.arrows.get('e2e4').color, 'red');
+  assert.equal(s.arrows.get('e2e4').corner, null);
   assert.equal(s.toggleArrow('e2', 'e4', 'red'), false);
   assert.equal(s.arrows.size, 0);
   s.toggleArrow('e2', 'e4', 'green');
@@ -60,7 +61,8 @@ test('toggleArrow toggles the same from/to arrow off regardless of color', () =>
   // same square is never an arrow; reverse direction is a distinct arrow
   s.toggleArrow('e4', 'e4', 'red');
   assert.equal(s.arrows.size, 0);
-  s.toggleArrow('e2', 'e4', 'red');
+  s.toggleArrow('e2', 'e4', 'red', { x: 6, y: 4 });
+  assert.deepEqual(s.arrows.get('e2e4').corner, { x: 6, y: 4 });
   s.toggleArrow('e4', 'e2', 'red');
   assert.equal(s.arrows.size, 2);
 });
@@ -152,6 +154,47 @@ test('bentArrowPath makes a rounded L path for a knight move in every direction'
   const blackFrom = A.squareCentre('d4', 'black');
   const blackBent = A.bentArrowPath(blackFrom, A.squareCentre('b3', 'black'));
   assert.ok(blackBent && blackBent.d.includes(' Q '));
+});
+
+test('bentArrowPath accepts any explicit L corner, not only knight geometry', () => {
+  const bent = A.bentArrowPath({ x: 0.5, y: 7.5 }, { x: 5.5, y: 3.5 }, { x: 5.5, y: 7.5 });
+  assert.ok(bent);
+  assert.deepEqual(bent.corner, { x: 5.5, y: 7.5 });
+  assert.ok(bent.d.includes(' Q '));
+  // the elbow sits at the middle point of the first leg -> path starts right
+  assert.ok(bent.d.startsWith('M 0.5 7.5'));
+});
+
+test('detectElbow detects any L gesture in all rotations and ignores straight drags', () => {
+  const start = { x: 1, y: 1 };
+  const end = { x: 5, y: 5 };
+  const pathL = [
+    { x: 1.5, y: 1.02 }, { x: 2, y: 1.01 }, { x: 3, y: 1 }, { x: 4, y: 1 },
+    { x: 5, y: 1.02 }, { x: 5.02, y: 2 }, { x: 5, y: 3 }, { x: 5, y: 4 }, { x: 5, y: 5 }
+  ];
+  const hit = A.detectElbow(start, end, pathL);
+  assert.ok(hit);
+  assert.ok(Math.hypot(hit.corner.x - 5, hit.corner.y - 1) < 0.1);
+  assert.ok(hit.detour > 0.35);
+  // mirrored L
+  const pathL2 = pathL.map((p) => ({ x: p.y, y: p.x }));
+  const hit2 = A.detectElbow(start, end, pathL2);
+  assert.ok(hit2);
+  assert.ok(Math.hypot(hit2.corner.x - 1, hit2.corner.y - 5) < 0.1);
+  // straight drag with tiny jitter is not an L
+  const straight = pathL.map((p) => ({ x: p.x, y: p.x, j: p.y * 0 }));
+  assert.equal(A.detectElbow(start, end, straight), null);
+  // empty or too-short path
+  assert.equal(A.detectElbow(start, end, []), null);
+  assert.equal(A.detectElbow(start, end, [{ x: 1.1, y: 1.1 }]), null);
+});
+
+test('canonicalPoint mirrors points on a flipped board and is an involution', () => {
+  const p = { x: 2, y: 6 };
+  assert.deepEqual(A.canonicalPoint(p, 'white'), p);
+  const flipped = A.canonicalPoint(p, 'black');
+  assert.deepEqual(flipped, { x: 6, y: 2 });
+  assert.deepEqual(A.canonicalPoint(flipped, 'black'), p);
 });
 
 console.log(`annotations: ${passed}/${total} ok`);

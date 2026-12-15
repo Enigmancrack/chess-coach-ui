@@ -27,7 +27,8 @@ def test_annotations_module_is_standalone_and_loaded_before_app():
     assert "isKnightMove" in annotations
     assert "bentArrowPath" in annotations
     assert "isKnightMove(arrow.from, arrow.to)" in annotations
-    assert "bent: bend" in annotations
+    assert "detectElbow" in annotations
+    assert "canonicalPoint" in annotations
     assert '<script src="annotations.js"></script>' in index
     assert index.index('src="annotations.js"') < index.index('src="app.js"')
     # app.js only consumes the controller; annotation state does not live in S.
@@ -52,7 +53,7 @@ def test_annotations_colors_are_one_config_object_with_required_mapping():
 def test_annotations_toggle_square_arrow_live_preview_and_clear():
     source = _read("annotations.js")
     assert "toggleSquare(square, color)" in source
-    assert "toggleArrow(from, to, color)" in source
+    assert "toggleArrow(from, to, color, corner = null)" in source
     assert "if (arrows.has(key)) { arrows.delete(key); return false; }" in source
     assert "state.setPreview(" in source
     assert "state.preview.point," in source

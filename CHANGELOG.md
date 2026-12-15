@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.7.0 — 2026-12-15
+
+- **Any freehand L gesture snaps to an L arrow**, not only knight moves.
+  Right-drag arrow drawing now records the pointer path in canonical board
+  coordinates; `detectElbow` finds the elbow of any 90°-ish bend (long or short
+  legs, any rotation, threshold `minLeg=0.25`, `minDetour=0.35` grid units) and
+  `bentArrowPath` renders a rounded L through that corner for arbitrary
+  start/end squares. Straight drags stay straight; knight destinations without
+  an L gesture keep the classic knight L. Live preview shows the snapped L
+  while dragging over any elbow gesture.
+- Stored arrows keep an optional canonical `corner`; it mirrors on a flipped
+  board via `canonicalPoint` and scales with the viewBox like all other
+  annotations. Toggling the same from→to arrow still removes it.
+- Pure node tests extended for explicit-corner bent paths, elbow detection in
+  both L rotations, straight/reject paths, and canonical point mirroring
+  (`annotations.test.js` 14/14). Version bump to 1.7.0.
+
 ## 1.6.0 — 2026-12-15
 
 - **Knight arrows are L-shaped.** Right-click drags that land on any of the

@@ -97,32 +97,36 @@
   }
 
   /**
-   * L-shaped arrow path for a knight move: the long leg leaves the origin
-   * square first, turns at a rounded corner, then the short leg lands on the
-   * target. Works for all eight directions because it mirrors with dx/dy.
+   * L-shaped arrow path: from start through an elbow to target, shortened at
+   * the head and rounded around the corner. Without an explicit corner the
+   * classic knight L is used (long leg first); with a corner any freehand L
+   * gesture can be snapped to the same rounded shape.
    */
-  function bentArrowPath(fromPoint, toPoint) {
+  function bentArrowPath(fromPoint, toPoint, cornerPoint) {
     const dx = toPoint.x - fromPoint.x;
     const dy = toPoint.y - fromPoint.y;
     if (Math.hypot(dx, dy) < 0.5) return null;
-    const corner = Math.abs(dx) > Math.abs(dy)
-      ? { x: toPoint.x, y: fromPoint.y }
-      : { x: fromPoint.x, y: toPoint.y };
+    const explicit = cornerPoint && Number.isFinite(cornerPoint.x)
+      && Number.isFinite(cornerPoint.y);
+    const corner = explicit
+      ? { x: cornerPoint.x, y: cornerPoint.y }
+      : (Math.abs(dx) > Math.abs(dy)
+        ? { x: toPoint.x, y: fromPoint.y }
+        : { x: fromPoint.x, y: toPoint.y });
     // Shorten the last leg (corner -> target centre) so the head sits on the square.
     const ldx = toPoint.x - corner.x;
     const ldy = toPoint.y - corner.y;
     const llen = Math.hypot(ldx, ldy);
-    if (llen < 0.05) return null;
+    const flen = Math.hypot(corner.x - fromPoint.x, corner.y - fromPoint.y);
+    if (llen < 0.05 || flen < 0.05) return null;
     const ux = ldx / llen;
     const uy = ldy / llen;
     const endLen = Math.max(0.05, llen - ARROW_CLEARANCE);
     const end = { x: corner.x + ux * endLen, y: corner.y + uy * endLen };
     // Rounded elbow: line to just before the corner, quadratic arc around it.
-    const flen = Math.hypot(corner.x - fromPoint.x, corner.y - fromPoint.y);
     const radius = Math.min(0.22, flen / 2, llen / 2);
-    const finLen = Math.hypot(corner.x - fromPoint.x, corner.y - fromPoint.y) || 1;
-    const fux = (corner.x - fromPoint.x) / finLen;
-    const fuy = (corner.y - fromPoint.y) / finLen;
+    const fux = (corner.x - fromPoint.x) / flen;
+    const fuy = (corner.y - fromPoint.y) / flen;
     const before = { x: corner.x - fux * radius, y: corner.y - fuy * radius };
     const after = { x: corner.x + ux * radius, y: corner.y + uy * radius };
     const fmt = (n) => Number(n.toFixed(4));
@@ -138,6 +142,44 @@
       y2: end.y,
       corner
     };
+  }
+
+  /** Map visual 8x8 coordinates to canonical white-grid coordinates (involution on flip). */
+  function canonicalPoint(point, orientation) {
+    return orientation === 'black'
+      ? { x: 8 - point.x, y: 8 - point.y }
+      : { x: point.x, y: point.y };
+  }
+
+  /** True when the pointer path bent enough to be an L gesture; returns elbow point. */
+  function detectElbow(startPoint, endPoint, points, options = {}) {
+    if (!Array.isArray(points) || !points.length) return null;
+    const straight = Math.hypot(endPoint.x - startPoint.x, endPoint.y - startPoint.y);
+    if (straight < 0.25) return null;
+    const minLeg = options.minLeg || 0.25;
+    const minDetour = options.minDetour || 0.35;
+    let best = null;
+    let bestSum = -1;
+    for (const point of points) {
+      const d1 = Math.hypot(point.x - startPoint.x, point.y - startPoint.y);
+      const d2 = Math.hypot(point.x - endPoint.x, point.y - endPoint.y);
+      if (d1 < minLeg || d2 < minLeg) continue;
+      const sum = d1 + d2;
+      if (sum > bestSum) {
+        bestSum = sum;
+        best = point;
+      }
+    }
+    if (!best) return null;
+    const detour = bestSum - straight;
+    if (detour < minDetour) return null;
+    // Reject sharp zigzags where the two legs fold back onto each other.
+    const cos = ((startPoint.x - best.x) * (endPoint.x - best.x)
+      + (startPoint.y - best.y) * (endPoint.y - best.y))
+      / ((Math.hypot(startPoint.x - best.x, startPoint.y - best.y)
+        * Math.hypot(endPoint.x - best.x, endPoint.y - best.y)) || 1);
+    if (cos < -0.35) return null;
+    return { corner: { x: best.x, y: best.y }, detour };
   }
 
   /** Annotation state, independent of the game. */
@@ -157,11 +199,14 @@
         if (squares.get(square) === color) squares.delete(square);
         else squares.set(square, color);
       },
-      toggleArrow(from, to, color) {
+      toggleArrow(from, to, color, corner = null) {
         if (!isSquare(from) || !isSquare(to) || from === to || !COLORS[color]) return false;
         const key = keyOf(from, to);
         if (arrows.has(key)) { arrows.delete(key); return false; }
-        arrows.set(key, { from, to, color });
+        const bend = corner && Number.isFinite(corner.x) && Number.isFinite(corner.y)
+          ? { x: corner.x, y: corner.y }
+          : null;
+        arrows.set(key, { from, to, color, corner: bend });
         return true;
       },
       clear() {
@@ -211,9 +256,11 @@
       svg.appendChild(defs);
     }
 
-    function addArrowLine(fromPoint, toPoint, colorName, previewStyle, bent) {
+    function addArrowLine(fromPoint, toPoint, colorName, previewStyle, bent, corner) {
       const color = COLORS[colorName] || COLORS[DEFAULT_COLOR];
-      const geo = bent ? bentArrowPath(fromPoint, toPoint) : arrowLine(fromPoint, toPoint);
+      const geo = bent
+        ? bentArrowPath(fromPoint, toPoint, corner)
+        : arrowLine(fromPoint, toPoint);
       if (!geo) return;
       const shape = document.createElementNS(NS, bent ? 'path' : 'line');
       if (bent) {
@@ -255,22 +302,30 @@
       if (!hasContent) return;
       ensureDefs();
       for (const arrow of state.arrows.values()) {
+        const corner = arrow.corner
+          ? canonicalPoint(arrow.corner, orientation)
+          : null;
         addArrowLine(
           squareCentre(arrow.from, orientation),
           squareCentre(arrow.to, orientation),
           arrow.color,
           false,
-          isKnightMove(arrow.from, arrow.to)
+          Boolean(corner) || isKnightMove(arrow.from, arrow.to),
+          corner
         );
       }
       if (state.preview) {
         const from = squareCentre(state.preview.from, orientation);
+        const previewCorner = state.preview.corner
+          ? canonicalPoint(state.preview.corner, orientation)
+          : null;
         addArrowLine(
           from,
           state.preview.point,
           state.preview.color,
           true,
-          Boolean(state.preview.bent)
+          Boolean(state.preview.bent),
+          previewCorner
         );
       }
     }
@@ -302,7 +357,9 @@
         color,
         startX: event.clientX,
         startY: event.clientY,
-        moved: false
+        moved: false,
+        points: [],
+        startCanonical: squareCentre(square, 'white')
       };
       event.preventDefault();
       event.stopPropagation();
@@ -319,14 +376,23 @@
       drag.moved = true;
       const orientation = getOrientation();
       const target = squareAtPoint(event.clientX, event.clientY, rect, orientation);
-      const bend = Boolean(target && isKnightMove(drag.from, target));
+      const visualPoint = pointFromClient(event.clientX, event.clientY, rect);
+      const canonical = canonicalPoint(visualPoint, orientation);
+      const last = drag.points[drag.points.length - 1];
+      if (!last || Math.hypot(canonical.x - last.x, canonical.y - last.y) >= 0.04) {
+        drag.points.push(canonical);
+      }
+      const elbow = detectElbow(drag.startCanonical, canonical, drag.points);
+      const knightBend = !elbow && target && isKnightMove(drag.from, target);
+      const endPoint = elbow || knightBend
+        ? (target ? squareCentre(target, orientation) : visualPoint)
+        : visualPoint;
       state.setPreview({
         from: drag.from,
         color: drag.color,
-        point: bend
-          ? squareCentre(target, orientation)
-          : pointFromClient(event.clientX, event.clientY, rect),
-        bent: bend
+        point: endPoint,
+        bent: Boolean(elbow) || Boolean(knightBend),
+        corner: elbow ? elbow.corner : null
       });
       render();
     }
@@ -341,11 +407,19 @@
       state.clearPreview();
       if (cancelled) { render(); return; }
       const rect = wrap.getBoundingClientRect();
-      const to = squareAtPoint(event.clientX, event.clientY, rect, getOrientation());
+      const orientation = getOrientation();
+      const to = squareAtPoint(event.clientX, event.clientY, rect, orientation);
       const moved = Math.hypot(event.clientX - current.startX, event.clientY - current.startY)
         >= MIN_DRAG_PX;
       if (moved && to && to !== current.from) {
-        state.toggleArrow(current.from, to, current.color);
+        const visualPoint = pointFromClient(event.clientX, event.clientY, rect);
+        const canonical = canonicalPoint(visualPoint, orientation);
+        const last = current.points[current.points.length - 1];
+        if (!last || Math.hypot(canonical.x - last.x, canonical.y - last.y) >= 0.04) {
+          current.points.push(canonical);
+        }
+        const elbow = detectElbow(current.startCanonical, canonical, current.points);
+        state.toggleArrow(current.from, to, current.color, elbow ? elbow.corner : null);
       } else if (!moved || to === current.from) {
         state.toggleSquare(current.from, current.color);
       }
@@ -399,6 +473,8 @@
     arrowLine,
     isKnightMove,
     bentArrowPath,
+    canonicalPoint,
+    detectElbow,
     createState,
     mount
   };

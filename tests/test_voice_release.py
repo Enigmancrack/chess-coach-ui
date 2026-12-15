@@ -1,4 +1,4 @@
-"""Release checks for the 1.4.0 voice/service-worker changes (stdlib/pytest only)."""
+"""Release checks for the 1.4.1 voice/service-worker changes (stdlib/pytest only)."""
 
 from pathlib import Path
 
@@ -12,12 +12,12 @@ def _sw_text():
 
 
 def test_version_bumped():
-    assert chesscoach.__version__ == "1.4.0"
+    assert chesscoach.__version__ == "1.4.1"
 
 
 def test_sw_shell_precaches_tts_manifest():
     text = _sw_text()
-    assert "VERSION = 'coach-1.4.0'" in text
+    assert "VERSION = 'coach-1.4.1'" in text
     assert "./tts/manifest.json" in text
 
 
@@ -33,6 +33,16 @@ def test_sw_caches_tts_clips_under_tts_cache():
     assert "cache.match(request)" in branch
     assert "cache.put(request" in branch
     assert "fetch(request)" in branch
+
+
+def test_sw_shell_is_network_first_with_cache_fallback():
+    text = _sw_text()
+    shell_branch = text.split("url.pathname.includes('/tts/')", 1)[1].split("return;", 1)[1]
+    assert "fetch(request)" in shell_branch
+    assert "caches.match(request)" in shell_branch
+    # Network request must be initiated before the cache fallback (no stale shell on first reload).
+    assert shell_branch.index("fetch(request)") < shell_branch.index("caches.match(request)")
+    assert "cache.put(request, copy)" in shell_branch
 
 
 def test_sw_never_intercepts_api():

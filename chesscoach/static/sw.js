@@ -1,5 +1,5 @@
 /* Chess Coach service worker: offline app shell, never caches game state. */
-const VERSION = 'coach-1.4.0';
+const VERSION = 'coach-1.4.1';
 const TTS_CACHE = 'coach-tts-v1';
 const SHELL = [
   './',
@@ -70,18 +70,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // App shell: network-first so a new release shows up on the first reload
+  // instead of being masked by the previous cache; cached copy is the offline
+  // fallback (and is refreshed on every successful fetch).
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const network = fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(VERSION).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => cached);
-      return cached || network;
-    })
+    fetch(request)
+      .then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(VERSION).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      })
+      .catch(() => caches.match(request).then((cached) => cached || Response.error()))
   );
 });

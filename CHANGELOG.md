@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.1 — 2026-12-15
+
+- **Service-worker shell is network-first.** The app shell (`index.html`,
+  `app.js`, `motion.js`, `style.css`, manifest, icons) is fetched from the
+  network first and only falls back to the `coach-1.4.1` cache offline, so a
+  new release appears on the first reload instead of being masked by the
+  previous cache-first copy. TTS clips keep their own cache-first `coach-tts-v1`
+  cache and `/api/*` still bypasses the worker.
+- Version bump to 1.4.1 (`chesscoach.__version__`, `sw.js` `VERSION`), new
+  regression test for the network-first shell order.
+
 ## 1.4.0 — 2026-12-15
 
 Chess.com-style right-click board marks.

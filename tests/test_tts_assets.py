@@ -66,6 +66,10 @@ EVENTS = (
 )
 PUZZLES = ("puzzle.intro", "puzzle.correct", "puzzle.wrong", "puzzle.reveal", "puzzle.streak")
 ENCOURAGEMENT = ("praise.streak3", "praise.streak5", "warn.hanging", "warn.time")
+REVIEW = ("review.good", "review.mixed", "review.bad")
+
+EXPECTED_CLIPS = 223
+EXPECTED_INTENTS = 134
 
 #: Files the frontend is allowed to mention next to the manifest.
 WIRED_FILES = ("app.js", "motion.js", "index.html")
@@ -141,15 +145,26 @@ def test_clip_count_stays_inside_the_budget():
 
 def test_intent_families_are_complete():
     intents = {entry["intent"] for entry in clips()}
-    for intent in (*VERDICTS, *EVENTS, *PUZZLES, *ENCOURAGEMENT):
+    for intent in (*VERDICTS, *EVENTS, *PUZZLES, *ENCOURAGEMENT, *REVIEW):
         assert intent in intents, f"missing intent family: {intent}"
     verdict_counts = {
         intent: sum(1 for entry in clips() if entry["intent"] == intent) for intent in VERDICTS
     }
-    assert all(count == 3 for count in verdict_counts.values()), verdict_counts
+    assert all(count == 5 for count in verdict_counts.values()), verdict_counts
+    review_counts = {
+        intent: sum(1 for entry in clips() if entry["intent"] == intent) for intent in REVIEW
+    }
+    assert all(count == 2 for count in review_counts.values()), review_counts
     for number in range(1, 25):
         assert f"tip.{number}" in intents, f"missing tip.{number}"
         assert sum(1 for entry in clips() if entry["intent"] == f"tip.{number}") == 2
+
+
+def test_manifest_has_the_expected_clip_and_intent_totals():
+    entries = clips()
+    intents = {entry["intent"] for entry in entries}
+    assert len(entries) == EXPECTED_CLIPS
+    assert len(intents) == EXPECTED_INTENTS
 
 
 def test_every_lesson_has_goal_hint_and_explanation_clips():
@@ -278,6 +293,40 @@ def test_every_clip_probes_as_mono_low_rate_and_sane_duration():
     assert not bad, "clips outside the encoding contract: " + ", ".join(bad[:10])
 
 
+@pytest.mark.skipif(shutil.which("ffprobe") is None, reason="ffprobe (ffmpeg) not installed")
+def test_encoding_quality_floor_holds_for_the_rendered_set():
+    """The regenerated set is 22050 Hz; rare long-clip fallbacks stay allowed."""
+    ffprobe = shutil.which("ffprobe")
+    assert ffprobe is not None
+    low_rate: list[str] = []
+    bitrates: list[int] = []
+    for path in clip_files():
+        result = subprocess.run(
+            [
+                ffprobe,
+                "-v",
+                "error",
+                "-show_entries",
+                "stream=sample_rate,bit_rate",
+                "-of",
+                "json",
+                str(STATIC / path),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 0, f"{path}: ffprobe failed ({result.stderr.strip()})"
+        stream = json.loads(result.stdout)["streams"][0]
+        sample_rate = int(stream["sample_rate"])
+        if sample_rate < 22_050:
+            low_rate.append(f"{path}: {sample_rate} Hz")
+        bitrates.append(int(stream.get("bit_rate") or 0))
+    assert not low_rate, "clips below 22050 Hz: " + ", ".join(low_rate[:10])
+    hq = sum(1 for bitrate in bitrates if bitrate >= 24_000)
+    assert hq * 10 >= len(bitrates) * 9, f"only {hq}/{len(bitrates)} clips at >= 24 kbps"
+
+
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
 def test_every_clip_decodes_without_errors():
     ffmpeg = shutil.which("ffmpeg")
@@ -312,7 +361,11 @@ def test_generator_keeps_the_committed_phrases_inside_the_budget():
     assert generator.MAX_CLIPS == MAX_CLIPS
     assert generator.MIN_SECONDS == MIN_SECONDS
     assert generator.MAX_SECONDS == MAX_SECONDS
-    assert generator.TIERS[0] == (16_000, "16k"), "encode from the cheapest tier first"
+    assert generator.TIERS == (
+        (22_050, "24k"),
+        (22_050, "16k"),
+        (16_000, "16k"),
+    ), "encode from the highest-quality tier first, keep the budget fallbacks"
     assert all(sample_rate in SAMPLE_RATES for sample_rate, _ in generator.TIERS)
     for clip in generator.planned_clips():
         assert clip.text.strip(), f"empty phrase for {clip.intent}"

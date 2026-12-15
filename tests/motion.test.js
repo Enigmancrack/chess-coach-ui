@@ -193,13 +193,14 @@ test('soundForMove follows san priority', () => {
 });
 
 test('ttsIntent maps verdicts, captures, endings and lessons', () => {
+  assert.equal(M.ttsIntent({ verdict: 'brilliant' }), 'move.brilliant');
+  assert.equal(M.ttsIntent({ verdict: 'great' }), 'move.great');
   assert.equal(M.ttsIntent({ verdict: 'best' }), 'move.best');
-  assert.equal(M.ttsIntent({ verdict: 'brilliant' }), 'move.best');
   assert.equal(M.ttsIntent({ verdict: 'good' }), 'move.good');
   assert.equal(M.ttsIntent({ verdict: 'book' }), 'move.good');
   assert.equal(M.ttsIntent({ verdict: 'inaccuracy' }), 'move.inaccuracy');
   assert.equal(M.ttsIntent({ verdict: 'mistake' }), 'move.mistake');
-  assert.equal(M.ttsIntent({ verdict: 'miss' }), 'move.mistake');
+  assert.equal(M.ttsIntent({ verdict: 'miss' }), 'move.miss');
   assert.equal(M.ttsIntent({ verdict: 'blunder' }), 'move.blunder');
   assert.equal(M.ttsIntent({ verdict: 'best', capture: true }), 'capture.good');
   assert.equal(M.ttsIntent({ verdict: 'good', capture: true }), 'move.good');
@@ -216,7 +217,43 @@ test('ttsIntent maps verdicts, captures, endings and lessons', () => {
   for (const intent of Object.values(M.VERDICT_INTENT)) {
     assert.ok(M.TTS_INTENTS.includes(intent), `${intent} is not a manifest intent`);
   }
-  assert.equal(M.TTS_INTENTS.length, 17);
+  assert.equal(M.TTS_INTENTS.length, 23);
+  for (const intent of M.REVIEW_INTENTS) {
+    assert.ok(M.TTS_INTENTS.includes(intent), `${intent} is not a manifest intent`);
+  }
+  assert.deepEqual(M.REVIEW_INTENTS, ['review.good', 'review.mixed', 'review.bad']);
+  // every verdict intent is actually shipped in the v2 manifest
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const manifest = JSON.parse(fs.readFileSync(
+    path.join(__dirname, '..', 'chesscoach', 'static', 'tts', 'manifest.json'), 'utf8'));
+  const shipped = new Set(manifest.clips.map((clip) => clip.intent));
+  for (const intent of Object.values(M.VERDICT_INTENT)) {
+    assert.ok(shipped.has(intent), `${intent} missing from manifest.json`);
+  }
+  for (const intent of M.REVIEW_INTENTS) {
+    assert.ok(shipped.has(intent), `${intent} missing from manifest.json`);
+    assert.equal(M.intentOwner(intent), 'frontend');
+  }
+});
+
+test('reviewIntent maps accuracy thresholds and rejects non-finite input', () => {
+  assert.equal(M.reviewIntent(100), 'review.good');
+  assert.equal(M.reviewIntent(85), 'review.good');
+  assert.equal(M.reviewIntent(84.9), 'review.mixed');
+  assert.equal(M.reviewIntent(65), 'review.mixed');
+  assert.equal(M.reviewIntent(64.9), 'review.bad');
+  assert.equal(M.reviewIntent(0), 'review.bad');
+  assert.equal(M.reviewIntent('72.5'), 'review.mixed');
+  assert.equal(M.reviewIntent(NaN), null);
+  assert.equal(M.reviewIntent(Infinity), null);
+  assert.equal(M.reviewIntent(-Infinity), null);
+  assert.equal(M.reviewIntent(null), null);
+  assert.equal(M.reviewIntent(undefined), null);
+  assert.equal(M.reviewIntent(''), null);
+  assert.equal(M.reviewIntent('abc'), null);
+  assert.equal(M.reviewIntent(true), null);
+  assert.equal(M.reviewIntent({}), null);
 });
 
 test('shouldSpeak enforces the 2 s gap and the 4 s repeat window', () => {
@@ -432,6 +469,82 @@ test('commentaryIntent reaches tips, praise, warnings and the game end', () => {
   }
   assert.equal(M.intentOwner('lesson.01-board.hint'), 'server');
   assert.equal(M.intentOwner('nonsense'), null);
+});
+
+/* ── 1.2.2: language guard, variant rotation, priority, SFX ducking ───────── */
+
+test('commentaryIntent warns about hanging pieces only on bad verdicts', () => {
+  assert.equal(M.commentaryIntent({ hanging: true }), 'warn.hanging');
+  assert.equal(M.commentaryIntent({ hanging: true, verdict: 'blunder' }), 'warn.hanging');
+  assert.equal(M.commentaryIntent({ hanging: true, verdict: 'mistake' }), 'warn.hanging');
+  assert.equal(M.commentaryIntent({ hanging: true, verdict: 'miss' }), 'warn.hanging');
+  assert.equal(M.commentaryIntent({ hanging: true, verdict: 'inaccuracy' }), 'warn.hanging');
+  for (const verdict of ['brilliant', 'great', 'best', 'good', 'book']) {
+    const aside = M.commentaryIntent({ hanging: true, verdict, seconds: 300, tipSeed: 2 });
+    assert.notEqual(aside, 'warn.hanging', `${verdict} must not warn about hanging`);
+    assert.match(aside, /^tip\./);
+  }
+});
+
+test('pickVariant avoids an immediate repeat when the list has more clips', () => {
+  const clips = {
+    check: [
+      { clip: 'tts/cs/check-1.mp3', text: 'Šach.' },
+      { clip: 'tts/cs/check-2.mp3', text: 'Šach!' }
+    ],
+    single: [{ clip: 'tts/cs/single.mp3', text: 'Jednou.' }]
+  };
+  const first = M.pickVariant(clips, 'check', 0, null);
+  assert.deepEqual(first, { clip: 'tts/cs/check-1.mp3', text: 'Šach.', index: 0 });
+  const avoidFirst = M.pickVariant(clips, 'check', 0, 'tts/cs/check-1.mp3');
+  assert.deepEqual(avoidFirst, { clip: 'tts/cs/check-2.mp3', text: 'Šach!', index: 1 });
+  const avoidSecond = M.pickVariant(clips, 'check', 1, 'tts/cs/check-2.mp3');
+  assert.deepEqual(avoidSecond, { clip: 'tts/cs/check-1.mp3', text: 'Šach.', index: 0 });
+  const other = M.pickVariant(clips, 'check', 0, 'tts/cs/check-2.mp3');
+  assert.equal(other.clip, 'tts/cs/check-1.mp3');
+  const single = M.pickVariant(clips, 'single', 0, 'tts/cs/single.mp3');
+  assert.deepEqual(single, { clip: 'tts/cs/single.mp3', text: 'Jednou.', index: 0 });
+  assert.equal(M.pickVariant(clips, 'missing', 0, 'x'), null);
+  assert.equal(M.pickVariant(null, 'check', 0, 'x'), null);
+  assert.equal(M.pickVariant({ empty: [] }, 'empty', 0, 'x'), null);
+  // v1-style string clips and backwards-compatible pickers still work
+  const raw = { check: ['a.mp3', 'b.mp3'] };
+  assert.equal(M.pickClip(raw, 'check', 0, 'a.mp3'), 'b.mp3');
+  assert.equal(M.pickText(raw, 'check', 0, 'a.mp3'), '');
+  assert.deepEqual(M.pickEntry(raw, 'check', 1, 'b.mp3'), { clip: 'a.mp3', text: '' });
+});
+
+test('intentPriority orders critical, move and generic intents', () => {
+  for (const intent of ['check', 'checkmate.win', 'checkmate.loss', 'game.end.win',
+    'lesson.correct', 'puzzle.next']) {
+    assert.equal(M.intentPriority(intent), 3, intent);
+  }
+  for (const intent of ['move.best', 'move.brilliant', 'capture.big', 'castle',
+    'promotion', 'draw', 'elo.up', 'warn.hanging', 'tenseconds']) {
+    assert.equal(M.intentPriority(intent), 2, intent);
+  }
+  for (const intent of ['tip.1', 'praise.streak3', 'praise.streak5', 'unknown', '', null]) {
+    assert.equal(M.intentPriority(intent), 1, String(intent));
+  }
+  assert.ok(M.intentPriority('check') > M.intentPriority('move.best'));
+  assert.ok(M.intentPriority('move.best') > M.intentPriority('tip.1'));
+});
+
+test('sfxGain ducks sound effects while the coach voice speaks', () => {
+  assert.equal(M.sfxGain(true), 0.25);
+  assert.equal(M.sfxGain(false), 0.7);
+  assert.equal(M.sfxGain(1), 0.25);
+  assert.equal(M.sfxGain(0), 0.7);
+});
+
+test('manifestMatchesLang rejects only two differing non-empty languages', () => {
+  assert.equal(M.manifestMatchesLang('cs', 'en'), false);
+  assert.equal(M.manifestMatchesLang('en', 'cs'), false);
+  assert.equal(M.manifestMatchesLang('cs', 'cs'), true);
+  assert.equal(M.manifestMatchesLang('', 'en'), true);
+  assert.equal(M.manifestMatchesLang('cs', ''), true);
+  assert.equal(M.manifestMatchesLang(null, 'en'), true);
+  assert.equal(M.manifestMatchesLang('', ''), true);
 });
 
 console.log(`motion: ${passed}/${total} ok`);

@@ -69,29 +69,52 @@
     return where === 'lessons' || where === 'puzzles';
   }
 
+  /** Review summary intents chosen by `reviewIntent(accuracy)`. */
+  const REVIEW_INTENTS = Object.freeze([
+    'review.good', 'review.mixed', 'review.bad'
+  ]);
+
   /**
-   * The 17 base intents `ttsIntent` can return from a move event. The manifest
-   * itself ships 131 intents / 199 clips: the rest come from `commentaryIntent`
-   * (tips, praise, warnings, captures, game end), from `announceEloShift`
-   * (`elo.*`) and from the server-driven lesson/puzzle flows.
+   * The 23 base intents pinned by the frontend: the move-event intents plus the
+   * game-review summary. The manifest itself ships 134 intents / 223 clips: the
+   * rest come from `commentaryIntent` (tips, praise, warnings, captures, game
+   * end), from `announceEloShift` (`elo.*`) and from the server-driven
+   * lesson/puzzle flows.
    */
   const TTS_INTENTS = Object.freeze([
-    'game.start', 'move.best', 'move.good', 'move.inaccuracy',
-    'move.mistake', 'move.blunder', 'capture.good', 'check',
-    'checkmate.win', 'checkmate.loss', 'draw', 'castle', 'promotion',
-    'lesson.correct', 'lesson.wrong', 'elo.up', 'elo.down'
+    'game.start', 'move.brilliant', 'move.great', 'move.best', 'move.good',
+    'move.miss', 'move.inaccuracy', 'move.mistake', 'move.blunder',
+    'capture.good', 'check', 'checkmate.win', 'checkmate.loss', 'draw',
+    'castle', 'promotion', 'lesson.correct', 'lesson.wrong', 'elo.up', 'elo.down',
+    'review.good', 'review.mixed', 'review.bad'
   ]);
+
+  /**
+   * Spoken review summary for a finished game: >= 85 % accuracy is `good`,
+   * >= 65 % is `mixed`, anything lower is `bad`. Non-finite input is null.
+   */
+  function reviewIntent(accuracy) {
+    if (accuracy === null || accuracy === undefined || typeof accuracy === 'boolean') {
+      return null;
+    }
+    if (typeof accuracy === 'string' && !accuracy.trim()) return null;
+    const value = Number(accuracy);
+    if (!Number.isFinite(value)) return null;
+    if (value >= 85) return 'review.good';
+    if (value >= 65) return 'review.mixed';
+    return 'review.bad';
+  }
 
   /** Review verdicts mapped onto the spoken coach intents. */
   const VERDICT_INTENT = Object.freeze({
-    brilliant: 'move.best',
-    great: 'move.best',
+    brilliant: 'move.brilliant',
+    great: 'move.great',
     best: 'move.best',
     good: 'move.good',
     book: 'move.good',
     inaccuracy: 'move.inaccuracy',
     mistake: 'move.mistake',
-    miss: 'move.mistake',
+    miss: 'move.miss',
     blunder: 'move.blunder'
   });
 
@@ -431,7 +454,9 @@
     const streak = Number(item.streak) || 0;
     if (streak >= 5) return 'praise.streak5';
     if (streak >= 3 && streak % 3 === 0) return 'praise.streak3';
-    if (item.hanging) return 'warn.hanging';
+    if (item.hanging && (!item.verdict || BAD_VERDICTS.includes(item.verdict))) {
+      return 'warn.hanging';
+    }
     if (item.capture && Number(item.gain) >= 200) return 'capture.big';
     if (item.capture && item.verdict && !BAD_VERDICTS.includes(item.verdict)) {
       return 'capture.good';
@@ -456,7 +481,7 @@
   const INTENT_OWNERS = Object.freeze({
     frontend: Object.freeze([
       'move.', 'capture.', 'castle', 'check', 'checkmate.', 'draw', 'promotion',
-      'game.', 'tip.', 'praise.', 'warn.', 'tenseconds', 'elo.'
+      'game.', 'tip.', 'praise.', 'warn.', 'tenseconds', 'elo.', 'review.'
     ]),
     server: Object.freeze(['lesson.', 'puzzle.'])
   });
@@ -525,30 +550,86 @@
     return out;
   }
 
-  /** One `{clip, text}` entry from a manifest (raw or normalised); null if none. */
-  function pickEntry(clips, intent, seed) {
+  /**
+   * Pick `{clip, text, index}` from a manifest (raw or normalised); null when
+   * the intent has no usable entry. When `avoidClip` is given and the list has
+   * more than one clip, a repeat of that clip advances to the next index.
+   */
+  function pickVariant(clips, intent, seed, avoidClip) {
     if (!clips || typeof clips !== 'object') return null;
     const list = clips[intent];
     if (!Array.isArray(list) || !list.length) return null;
-    const index = Math.abs(Math.floor(Number(seed) || 0)) % list.length;
-    const item = list[index];
-    if (typeof item === 'string') return { clip: String(item), text: '' };
-    if (!item || typeof item !== 'object') return null;
-    const clip = item.clip || item.file;
-    if (!clip) return null;
-    return { clip: String(clip), text: item.text ? String(item.text) : '' };
+    const entryAt = (i) => {
+      const item = list[i];
+      if (typeof item === 'string') {
+        return item ? { clip: String(item), text: '' } : null;
+      }
+      if (!item || typeof item !== 'object') return null;
+      const clip = item.clip || item.file;
+      if (!clip) return null;
+      return { clip: String(clip), text: item.text ? String(item.text) : '' };
+    };
+    let index = Math.abs(Math.floor(Number(seed) || 0)) % list.length;
+    let entry = entryAt(index);
+    if (!entry) return null;
+    if (list.length > 1 && avoidClip && entry.clip === String(avoidClip)) {
+      const nextIndex = (index + 1) % list.length;
+      const next = entryAt(nextIndex);
+      if (next) {
+        index = nextIndex;
+        entry = next;
+      }
+    }
+    return { clip: entry.clip, text: entry.text, index };
+  }
+
+  /** One `{clip, text}` entry from a manifest (raw or normalised); null if none. */
+  function pickEntry(clips, intent, seed, avoidClip) {
+    const variant = pickVariant(clips, intent, seed, avoidClip);
+    return variant ? { clip: variant.clip, text: variant.text } : null;
   }
 
   /** Clip path from the manifest; null when the intent has no audio. */
-  function pickClip(clips, intent, seed) {
-    const entry = pickEntry(clips, intent, seed);
+  function pickClip(clips, intent, seed, avoidClip) {
+    const entry = pickEntry(clips, intent, seed, avoidClip);
     return entry ? entry.clip : null;
   }
 
   /** Comic-bubble text of the clip that would play; '' for v1 manifests. */
-  function pickText(clips, intent, seed) {
-    const entry = pickEntry(clips, intent, seed);
+  function pickText(clips, intent, seed, avoidClip) {
+    const entry = pickEntry(clips, intent, seed, avoidClip);
     return entry ? entry.text : '';
+  }
+
+  /**
+   * Playback priority: 3 for game-critical announcements, 2 for move/verdict
+   * feedback, 1 for rotating tips/praise and unknown intents.
+   */
+  function intentPriority(intent) {
+    const value = String(intent || '');
+    if (value === 'check' || value.startsWith('checkmate.')
+      || value.startsWith('game.') || value.startsWith('lesson.')
+      || value.startsWith('puzzle.')) return 3;
+    if (value.startsWith('move.') || value.startsWith('capture.')
+      || value === 'castle' || value === 'promotion' || value === 'draw'
+      || value.startsWith('elo.') || value.startsWith('warn.')
+      || value === 'tenseconds') return 2;
+    return 1;
+  }
+
+  /** SFX gain, ducked while the coach voice is speaking. */
+  function sfxGain(speaking) {
+    return speaking ? 0.25 : 0.7;
+  }
+
+  /**
+   * Does a manifest language fit the UI language? Empty on either side is
+   * treated as compatible (v1 manifests carry no language).
+   */
+  function manifestMatchesLang(manifestLang, uiLang) {
+    const a = String(manifestLang || '').trim().toLowerCase();
+    const b = String(uiLang || '').trim().toLowerCase();
+    return !(a && b && a !== b);
   }
 
   /** Intent whose clip text equals `text` (coach tips); null when none matches. */
@@ -680,6 +761,7 @@
     TTS_REPEAT_MS,
     TTS_GAP_EVERY_MOVE_MS,
     TTS_INTENTS,
+    REVIEW_INTENTS,
     TIP_INTENTS,
     SPEECH_MODES,
     AVATAR_MOUTH,
@@ -701,10 +783,15 @@
     soundFallback,
     premoveUci,
     ttsIntent,
+    reviewIntent,
     shouldSpeak,
+    pickVariant,
     pickClip,
     pickEntry,
     pickText,
+    intentPriority,
+    sfxGain,
+    manifestMatchesLang,
     intentForText,
     normaliseClips,
     speechMode,

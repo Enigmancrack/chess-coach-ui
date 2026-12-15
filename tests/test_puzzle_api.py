@@ -295,7 +295,9 @@ def test_empty_deck_reports_nothing(base: str) -> None:
         "total": 0,
         "solved": 0,
         "due": 0,
+        "learning": 0,
         "by_source": {"game": 0, "lesson": 0},
+        "by_verdict": {},
     }
     assert payload["puzzles"] == []
     status, nxt = call(base, "/api/puzzles/next")

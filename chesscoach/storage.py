@@ -17,6 +17,23 @@ from pathlib import Path
 from typing import Any
 
 _SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+#: Spaced-repetition intervals in days (shared by puzzles and lesson tasks).
+INTERVALS_DAYS: tuple[int, ...] = (1, 3, 7, 21)
+SECONDS_PER_DAY = 86400
+
+
+def _safe_int(value: Any, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _safe_float(value: Any, default: float = 0.0) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
 
 
 def atomic_write_json(path: Path, payload: Any) -> None:
@@ -188,30 +205,48 @@ class LessonProgress:
     def task_key(self, lesson_id: str, index: int) -> str:
         return f"{lesson_id}:{int(index)}"
 
-    def mark_task(self, lesson_id: str, index: int, *, correct: bool) -> None:
-        """One answered task: solved stays solved, a wrong answer is counted."""
+    def mark_task(
+        self,
+        lesson_id: str,
+        index: int,
+        correct: bool = False,
+        now: float | None = None,
+    ) -> None:
+        """One answered task: schedule it on the 1/3/7/21-day ladder."""
         lesson_id = str(lesson_id or "").strip()
         if not lesson_id:
             return
+        stamp = now if now is not None else time.time()
         key = self.task_key(lesson_id, index)
         data = self.read()
         tasks: dict[str, Any] = dict(data.get("tasks") or {})
         row = tasks.get(key)
         row = dict(row) if isinstance(row, dict) else {}
-        wrong = int(row.get("wrong") or 0)
-        if not correct:
+        wrong = _safe_int(row.get("wrong"), 0)
+        old_reps = max(0, _safe_int(row.get("reps"), 0))
+        if correct:
+            reps = min(old_reps + 1, len(INTERVALS_DAYS))
+            solved = True
+            due = stamp + INTERVALS_DAYS[reps - 1] * SECONDS_PER_DAY
+        else:
             wrong += 1
+            reps = 0
+            solved = False
+            due = stamp
         tasks[key] = {
-            "solved": bool(row.get("solved")) or bool(correct),
+            "solved": solved,
             "wrong": wrong,
-            "updated": time.time(),
+            "updated": stamp,
+            "reps": reps,
+            "due": due,
+            "last": stamp,
         }
         payload = {
             "completed": sorted(
                 str(item) for item in data.get("completed", []) if isinstance(item, str)
             ),
             "tasks": tasks,
-            "updated": time.time(),
+            "updated": stamp,
         }
         try:
             atomic_write_json(self.path, payload)
@@ -221,11 +256,28 @@ class LessonProgress:
     def task_state(self, lesson_id: str, index: int) -> dict[str, Any]:
         row = (self.read().get("tasks") or {}).get(self.task_key(lesson_id, index))
         if not isinstance(row, dict):
-            return {"solved": False, "wrong": 0}
+            return {"solved": False, "wrong": 0, "reps": 0, "due": 0.0, "last": 0.0}
         return {
             "solved": bool(row.get("solved")),
-            "wrong": int(row.get("wrong") or 0),
+            "wrong": _safe_int(row.get("wrong"), 0),
+            "reps": max(0, _safe_int(row.get("reps"), 0)),
+            "due": _safe_float(row.get("due"), 0.0),
+            "last": _safe_float(row.get("last"), 0.0),
         }
+
+    def due_tasks(self, now: float | None = None) -> list[str]:
+        """Task keys whose stored row is unsolved or has reached its due time."""
+        stamp = now if now is not None else time.time()
+        tasks = self.read().get("tasks")
+        if not isinstance(tasks, dict):
+            return []
+        due: list[str] = []
+        for key, row in tasks.items():
+            if not isinstance(row, dict):
+                continue
+            if (not bool(row.get("solved"))) or _safe_float(row.get("due"), 0.0) <= stamp:
+                due.append(str(key))
+        return sorted(due)
 
     def solved_tasks(self) -> set[str]:
         tasks = self.read().get("tasks")

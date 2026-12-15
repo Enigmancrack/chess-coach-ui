@@ -12,7 +12,7 @@ const LABEL = {
   blunder: 'Blunder', miss: 'Miss'
 };
 const MODE_LABEL = { training: 'Trénink', sharp: 'Ostrá', analysis: 'Analýza', import: 'Import' };
-const SECTION_LABEL = { play: 'Hrát', lessons: 'Trénink', puzzles: 'Moje puzzle', practice: 'Practice' };
+const SECTION_LABEL = { play: 'Hrát', lessons: 'Trénink', puzzles: 'Moje puzzle', practice: 'Practice', progress: 'Pokrok' };
 /* Strings added in 1.1.0 that may not exist in the server catalog yet. The
    frontend `t()` path is the documented fallback, so they live here in both
    languages instead of blocking on i18n.py. */
@@ -142,13 +142,17 @@ const S = {
     avatarIds: [], avatars: [], speechBeforeMute: 'every_move'
   },
   tts: {
-    clips: null, audio: null, lastAt: 0, intents: {}, pending: null, playing: false
+    clips: null, audio: null, lastAt: 0, intents: {}, pending: null, playing: false,
+    lang: null, lastClip: {}, currentIntent: null, currentPriority: 0,
+    reviewSpoken: new Set()
   },
   bubbleTimer: null,
   bubbleHover: false,
   puzzles: [],
   puzzle: null,
   puzzleStats: null,
+  progress: null,
+  puzzleProgressSig: '',
   puzzleSig: '',
   puzzleDetailSig: '',
   puzzleVerdict: null,
@@ -381,6 +385,17 @@ function updateBoardAria() {
 
 function applySettingsPayload(data) {
   if (!data || typeof data !== 'object') return;
+  if ('lang' in data && data.lang) {
+    const oldLang = S.lang;
+    S.lang = String(data.lang);
+    // 1.2.2 ships only the Czech voice pack: switching the UI language must
+    // cut any speaking Czech clip and drop its bubble immediately.
+    if (oldLang !== S.lang) {
+      stopSpeech();
+      const bubble = $('coachBubble');
+      if (bubble && !bubble.classList.contains('hidden')) hideBubble(true);
+    }
+  }
   if ('elo' in data) {
     S.settings.elo = typeof data.elo === 'number' ? data.elo : null;
   }
@@ -587,6 +602,7 @@ async function loadTtsManifest() {
     // v2 ships `{clips: [{intent, file, text}]}`, v1 a plain intent map; the
     // normaliser accepts both so old manifests keep playing audio.
     const clips = MOTION.normaliseClips(data);
+    S.tts.lang = typeof data.lang === 'string' ? data.lang : '';
     S.tts.clips = Object.keys(clips).length ? clips : null;
   } catch (error) {
     S.tts.clips = null;
@@ -601,6 +617,9 @@ async function loadTtsManifest() {
  */
 function voiceReady() {
   if (!S.settings.voice || !S.soundOn) return false;
+  // Only the cs pack ships in 1.2.2: never play a voice whose language does
+  // not match the UI language.
+  if (S.tts.lang && !MOTION.manifestMatchesLang(S.tts.lang, S.lang)) return false;
   return MOTION.speechAllowed(S.settings.speechMode, S.section);
 }
 
@@ -661,6 +680,8 @@ function setBubbleHold(on) {
 
 function stopSpeech() {
   S.tts.pending = null;
+  S.tts.currentIntent = null;
+  S.tts.currentPriority = 0;
   setMouthTalking(false);
   if (!S.tts.audio) return;
   try { S.tts.audio.pause(); } catch (error) { /* never started */ }
@@ -674,24 +695,27 @@ function playClip(clip, intent, now, text) {
     audio.preload = 'auto';
     S.tts.audio = audio;
   }
-  audio.onended = () => {
+  const reset = () => {
     S.tts.playing = false;
+    S.tts.currentIntent = null;
+    S.tts.currentPriority = 0;
     setMouthTalking(false);
     armBubbleHide();
+  };
+  audio.onended = () => {
+    reset();
     const next = S.tts.pending;
     S.tts.pending = null;
-    if (next) speak(next);
+    if (next) speak(next.intent);
   };
-  audio.onerror = () => {
-    S.tts.playing = false;
-    setMouthTalking(false);
-    armBubbleHide();
-  };
+  audio.onerror = reset;
   audio.src = clip;
   audio.volume = clamp(S.settings.volume, 0, 1);
   S.tts.lastAt = now;
   S.tts.intents[intent] = now;
   S.tts.playing = true;
+  S.tts.currentIntent = intent;
+  S.tts.currentPriority = MOTION.intentPriority(intent);
   // The bubble quotes the clip that actually starts playing, never a queued one.
   if (text) showBubble(text);
   setMouthTalking(true);
@@ -699,49 +723,76 @@ function playClip(clip, intent, now, text) {
   if (started && typeof started.catch === 'function') {
     // Browsers reject play() before a gesture or when muted: the bubble stays
     // visible, only the audio is dropped.
-    started.catch(() => {
-      S.tts.playing = false;
-      setMouthTalking(false);
-      armBubbleHide();
-    });
+    started.catch(reset);
   }
 }
 
 /**
  * Speak one intent. The bubble always renders the manifest text (so a muted
  * coach still talks visually); the clip itself obeys the cadence mode, the
- * throttle and the queue-while-playing rule (never cut mid-word, newest wins).
+ * throttle and the priority queue (never cut mid-word unless a higher-priority
+ * intent preempts the current clip). Returns true when it played, queued or
+ * showed a bubble, false when dropped or blocked.
  */
 function speak(intent) {
-  if (!intent) return;
+  if (!intent) return false;
+  // 1.2.2 ships only the Czech voice pack: suppress voice + bubble whenever
+  // the manifest language does not match the UI language.
+  if (S.tts.lang && !MOTION.manifestMatchesLang(S.tts.lang, S.lang)) return false;
   // `off` (and `teaching` outside lessons/puzzles) is a cadence decision: the
   // coach is silent and shows no bubble.  Muted audio is different — the line
   // still appears visually, only the sound is skipped.
   if (!MOTION.speechAllowed(S.settings.speechMode, S.section)) {
     hideBubble(false);
-    return;
+    return false;
   }
   const seed = Math.random() * 1000;
-  const clip = MOTION.pickClip(S.tts.clips, intent, seed);
-  if (!clip) return;
+  const variant = MOTION.pickVariant(
+    S.tts.clips, intent, seed, S.tts.lastClip[intent]
+  );
+  if (!variant || !variant.clip) return false;
+  const clip = variant.clip;
   // Same seed for clip and text, so the bubble always quotes what is heard.
-  const text = MOTION.pickText(S.tts.clips, intent, seed);
+  const text = variant.text;
+  S.tts.lastClip[intent] = clip;
   const now = performance.now();
   const minGap = MOTION.speechGap(S.settings.speechMode);
   // In every_move a shared verdict (two "good" moves in a row) is still news;
   // only the 900 ms minimum gap applies. Teaching keeps the 4 s repeat guard.
   const repeatGap = MOTION.speechMode(S.settings.speechMode) === 'every_move'
     ? minGap : undefined;
-  if (S.tts.playing) { S.tts.pending = intent; return; }
+  if (S.tts.playing) {
+    const p = MOTION.intentPriority(intent);
+    const current = Number(S.tts.currentPriority) || 0;
+    if (p > current) {
+      // Higher priority preempts the current clip; no bubble for the dropped one.
+      stopSpeech();
+      if (!voiceReady()) {
+        showBubble(text);
+        armBubbleHide();
+        return true;
+      }
+      playClip(clip, intent, now, text);
+      return true;
+    }
+    if (current >= 2 && p <= 1) return false;
+    const pending = S.tts.pending;
+    const pendingPriority = pending ? Number(pending.priority) || 0 : 0;
+    if (!pending || p >= pendingPriority) {
+      S.tts.pending = { intent, priority: p };
+    }
+    return true;
+  }
   if (!MOTION.shouldSpeak(now, S.tts, intent, { minGap, repeatGap })
     || !voiceReady()) {
     // Throttled or muted: the bubble still shows, and needs its own 6 s timer
     // because no audio event will ever arm one.
     showBubble(text);
     armBubbleHide();
-    return;
+    return true;
   }
   playClip(clip, intent, now, text);
+  return true;
 }
 
 function speakForMove(move, st) {
@@ -941,6 +992,7 @@ function applyLessonState(st) {
   }
   if (info.done && !lessonCompleted(info.id)) {
     S.lessonProgress.completed = S.lessonProgress.completed.concat([info.id]);
+    loadProgress();
   }
   renderLessonDetail();
 }
@@ -958,6 +1010,7 @@ function showLessonVerdict(verdict) {
       host.textContent += ` ${t('lesson_done', 'Lekce splněna')}.`;
       if (!lessonCompleted(verdict.id)) {
         S.lessonProgress.completed = S.lessonProgress.completed.concat([verdict.id]);
+        loadProgress();
       }
     }
     speak('lesson.correct');
@@ -1089,6 +1142,11 @@ function puzzleBadge(card) {
   return card.source_label || t(`puzzle_source_${card.source}`, card.source || '');
 }
 
+/** SRS due check: legacy cards with due 0 (or missing) are due immediately. */
+function isPuzzleDue(card) {
+  return Number((card && card.due) || 0) <= Date.now() / 1000;
+}
+
 function renderPuzzleList() {
   const host = $('puzzleList');
   if (!host) return;
@@ -1097,7 +1155,8 @@ function renderPuzzleList() {
     count.textContent = `${S.puzzleStats.solved} / ${S.puzzleStats.total}`;
   }
   const signature = `${S.lang}|${S.puzzle && S.puzzle.id}|`
-    + S.puzzles.map((card) => `${card.id}:${card.attempts || 0}:${card.solved ? 1 : 0}`).join(',');
+    + S.puzzles.map((card) => `${card.id}:${card.attempts || 0}:${card.solved ? 1 : 0}:`
+      + `${isPuzzleDue(card) ? 1 : 0}`).join(',');
   if (signature === S.puzzleSig) return;
   S.puzzleSig = signature;
   host.replaceChildren();
@@ -1117,6 +1176,8 @@ function renderPuzzleList() {
     row.dataset.puzzle = card.id;
     row.classList.toggle('solved', Boolean(card.solved));
     row.classList.toggle('on', active);
+    const due = isPuzzleDue(card);
+    row.classList.toggle('due', due);
     row.setAttribute('aria-pressed', String(active));
     const mark = document.createElement('span');
     mark.className = 'puzzle-mark';
@@ -1128,7 +1189,11 @@ function renderPuzzleList() {
     const badge = document.createElement('span');
     badge.className = 'puzzle-badge';
     badge.textContent = puzzleBadge(card);
-    row.append(mark, name, badge);
+    const dueTag = document.createElement('span');
+    dueTag.className = due ? 'puzzle-due' : 'puzzle-due later';
+    dueTag.textContent = due
+      ? t('due_now', 'K opakování') : t('due_later', 'Naplánováno');
+    row.append(mark, name, dueTag, badge);
     host.appendChild(row);
   }
 }
@@ -1182,6 +1247,8 @@ function renderPuzzleDetail() {
   const parts = [puzzleBadge(card)];
   if (card.solved) parts.unshift(t('puzzle_solved', 'Vyřešeno'));
   parts.push(`${t('puzzle_attempts', 'pokusů')} ${card.attempts || 0}`);
+  parts.push(isPuzzleDue(card)
+    ? t('due_now', 'K opakování') : t('due_later', 'Naplánováno'));
   $('puzzleMeta').textContent = parts.filter(Boolean).join(' · ');
   $('puzzleRevealBtn').textContent = ui('puzzle_show_solution', 'Ukázat řešení');
   const done = Boolean((S.puzzleVerdict && S.puzzleVerdict.correct) || card.solved);
@@ -1196,6 +1263,12 @@ function applyPuzzleState(st) {
   S.puzzleVerdict = st.puzzle;
   if (!S.puzzle || S.puzzle.id === st.puzzle.id) {
     S.puzzle = { ...(S.puzzle || {}), ...st.puzzle };
+  }
+  const sig = `${st.puzzle.id || ''}:${st.puzzle.attempts || 0}:`
+    + `${st.puzzle.correct ? 1 : 0}:${st.puzzle.due || 0}`;
+  if (sig !== S.puzzleProgressSig) {
+    S.puzzleProgressSig = sig;
+    loadProgress();
   }
   renderPuzzleDetail();
   speak(st.puzzle.correct ? 'puzzle.correct' : 'puzzle.wrong');
@@ -1243,14 +1316,42 @@ async function nextPuzzle() {
   try {
     const data = await api('api/puzzles/next');
     if (!data || !data.puzzle) {
-      showToast(t('puzzle_empty',
-        'Zatím žádné puzzle. Vzniknou z tvých partií a neřešených lekcí.'));
+      showToast(t('puzzle_none_due',
+        'Žádné puzzle k opakování.'));
       return;
     }
     await openPuzzle(data.puzzle.id);
   } catch (error) {
+    if (error.status === 404) {
+      showToast(t('puzzle_none_due', 'Žádné puzzle k opakování.'));
+      return;
+    }
     showToast((error.data && error.data.error)
       || ui('toast_puzzle_failed', 'Puzzle se nepodařilo otevřít.'));
+  }
+}
+
+async function practiceFromReview(ply) {
+  if (!S.gid) return;
+  const value = Number(ply);
+  if (!Number.isFinite(value)) return;
+  try {
+    const data = await api('api/puzzles/practice', {
+      method: 'POST',
+      body: { gid: S.gid, ply: value }
+    });
+    const id = data && (data.puzzle_id || (data.puzzle && data.puzzle.id));
+    if (!id) {
+      showToast(t('toast_puzzle_failed', 'Puzzle se nepodařilo otevřít.'));
+      return;
+    }
+    setSection('puzzles');
+    await loadPuzzles(true);
+    await openPuzzle(id);
+    loadProgress();
+  } catch (error) {
+    showToast((error.data && error.data.error)
+      || t('toast_puzzle_failed', 'Puzzle se nepodařilo otevřít.'));
   }
 }
 
@@ -1331,12 +1432,63 @@ async function scanPuzzles() {
       button.textContent = t('puzzle_scan', 'Prohledat moje partie');
     }
   }
+  loadProgress();
 }
 
-/* ── sections: Hrát / Trénink / Moje puzzle / Practice ────────────────── */
+/* ── progress dashboard ────────────────────────────────────────────────── */
+
+async function loadProgress() {
+  try {
+    const data = await api('api/progress');
+    S.progress = data && typeof data === 'object' ? data : null;
+  } catch (error) {
+    S.progress = null;
+  }
+  renderProgress();
+  return S.progress;
+}
+
+function renderProgress() {
+  const panel = $('progressPanel');
+  if (!panel) return;
+  panel.classList.toggle('hidden', S.section !== 'progress');
+  const data = S.progress || {};
+  const lessons = data.lessons || {};
+  const puzzles = data.puzzles || {};
+  const lc = Number(lessons.completed) || 0;
+  const lt = Number(lessons.total) || 0;
+  const ld = Number(lessons.due) || 0;
+  const ps = Number(puzzles.solved) || 0;
+  const pt = Number(puzzles.total) || 0;
+  const pd = Number(puzzles.due) || 0;
+  const pl = Number(puzzles.learning) || 0;
+  const source = puzzles.by_source || {};
+  const dueWord = t('progress_due', 'K opakování');
+  const lessonsEl = $('progressLessons');
+  if (lessonsEl) {
+    lessonsEl.textContent = `${lc} / ${lt} · ${dueWord} ${ld}`;
+  }
+  const puzzlesEl = $('progressPuzzles');
+  if (puzzlesEl) {
+    puzzlesEl.textContent = `${ps} / ${pt} · ${dueWord} ${pd}`;
+  }
+  const dueEl = $('progressDue');
+  if (dueEl) dueEl.textContent = String(ld + pd);
+  const learningEl = $('progressLearning');
+  if (learningEl) learningEl.textContent = String(pl);
+  const completedEl = $('progressCompleted');
+  if (completedEl) completedEl.textContent = String(lc);
+  const sourcesEl = $('progressSources');
+  if (sourcesEl) {
+    sourcesEl.textContent =
+      `game ${Number(source.game) || 0} · lesson ${Number(source.lesson) || 0}`;
+  }
+}
+
+/* ── sections: Hrát / Trénink / Moje puzzle / Practice / Pokrok ───────── */
 
 function setSection(section) {
-  const next = ['play', 'lessons', 'puzzles', 'practice'].includes(section)
+  const next = ['play', 'lessons', 'puzzles', 'practice', 'progress'].includes(section)
     ? section : 'play';
   const leavingLesson = S.section === 'lessons' && next !== 'lessons';
   const leavingPuzzles = S.section === 'puzzles' && next !== 'puzzles';
@@ -1349,6 +1501,8 @@ function setSection(section) {
   }
   $('lessonPanel').classList.toggle('hidden', next !== 'lessons');
   $('puzzlePanel').classList.toggle('hidden', next !== 'puzzles');
+  const progressPanel = $('progressPanel');
+  if (progressPanel) progressPanel.classList.toggle('hidden', next !== 'progress');
   if (leavingLesson) leaveLesson();
   if (leavingPuzzles) leavePuzzles();
   if (next === 'lessons') {
@@ -1358,6 +1512,10 @@ function setSection(section) {
     hideSetup();
     loadPuzzles();
     if (S.puzzle) renderPuzzleDetail();
+  } else if (next === 'progress') {
+    hideSetup();
+    renderProgress();
+    loadProgress();
   } else if (next === 'practice' && !S.gid) {
     showSetup();
   }
@@ -1419,7 +1577,7 @@ async function submitAuth() {
   try {
     await api('api/games'); // a token-protected endpoint proves the token
     const settings = await api('api/settings');
-    S.lang = settings.lang || S.lang;
+    applySettingsPayload({ lang: settings.lang || S.lang });
     S.labels = settings.labels || S.labels;
     S.ui = settings.ui || S.ui;
     applyI18n();
@@ -2041,7 +2199,7 @@ function playSound(event, options = {}) {
     const source = audioCtx.createBufferSource();
     source.buffer = buffer;
     const gain = audioCtx.createGain();
-    gain.gain.value = 0.7;
+    gain.gain.value = MOTION.sfxGain(Boolean(S.tts.playing));
     source.connect(gain).connect(audioCtx.destination);
     source.start(0);
   }).catch(() => {});
@@ -2101,7 +2259,7 @@ function speakPlayerVerdict(st, prev) {
     result: st.result,
     myColor: st.my_color
   });
-  if (primary) speak(primary);
+  const showed = primary ? speak(primary) : false;
 
   // The note's free text never matches a manifest clip, so the aside is derived
   // from facts: verdict + flags + eval swing + streak + clock, tips rotating.
@@ -2119,7 +2277,15 @@ function speakPlayerVerdict(st, prev) {
     result: st.result,
     myColor: st.my_color
   });
-  if (aside && aside !== primary) speak(aside);
+  // Audio/bubble for the primary must have actually started (or queued); a
+  // throttled or muted primary bubble is never overwritten by the aside.
+  if (aside && aside !== primary && (primary === null || (showed && S.tts.playing))) {
+    // Generic tips/praise (priority <= 1) only land every third player ply in
+    // every_move; warnings and other priority-2 asides always speak.
+    const everyMove = MOTION.speechMode(S.settings.speechMode) === 'every_move';
+    const generic = MOTION.intentPriority(aside) <= 1;
+    if (!everyMove || !generic || Number(last.ply) % 3 === 0) speak(aside);
+  }
 }
 
 /* ── selection and moves ───────────────────────────────────────────────── */
@@ -2926,13 +3092,36 @@ function renderReview(report) {
       const sub = document.createElement('div');
       sub.className = 'wsub';
       sub.textContent = item.best ? `Lepší: ${item.best}` : 'Bez alternativy';
-      row.append(main, sub);
+      const practice = document.createElement('button');
+      practice.type = 'button';
+      practice.className = 'ghost small worst-practice';
+      practice.dataset.ply = String(item.ply);
+      practice.textContent = t('practice_blunder', 'Procvičit');
+      row.append(main, sub, practice);
       worst.appendChild(row);
     }
   }
 
   $('pgnLink').href = `api/pgn?gid=${encodeURIComponent(S.gid)}`;
   drawGraph();
+}
+
+/**
+ * Speak the review summary clip once per game per page load. `enterReview` is
+ * the single opening path (existing report or poll completion), so re-renders,
+ * language switches and closing the panel never repeat it. Accuracy comes from
+ * the same field `#rvAcc` shows; `speak()` applies voice/language/cadence.
+ */
+function speakReviewSummary(report) {
+  if (!S.reviewActive || !S.gid || !report) return;
+  const key = String(S.gid);
+  if (!(S.tts.reviewSpoken instanceof Set)) S.tts.reviewSpoken = new Set();
+  if (S.tts.reviewSpoken.has(key)) return;
+  const accuracy = report.accuracy === undefined ? report.my_accuracy : report.accuracy;
+  const intent = MOTION.reviewIntent(accuracy);
+  if (!intent) return;
+  S.tts.reviewSpoken.add(key);
+  speak(intent);
 }
 
 function enterReview(ply) {
@@ -2947,6 +3136,7 @@ function enterReview(ply) {
   $('rvProgress').classList.add('hidden');
   $('takebackBtn').disabled = true;
   jumpToPly(ply || 0);
+  speakReviewSummary(S.review);
 }
 
 function closeReview() {
@@ -3200,6 +3390,7 @@ function resetGameView() {
   S.reviewActive = false;
   S.reviewPly = 0;
   S.reviewBusy = false;
+  S.tts.reviewSpoken = new Set();
   $('reviewPanel').classList.add('hidden');
   $('rvProgress').classList.add('hidden');
   $('coachBody').replaceChildren();
@@ -3262,7 +3453,7 @@ async function startGame() {
 async function applyLanguage(lang) {
   try {
     const out = await api('api/settings', { method: 'POST', body: { lang } });
-    S.lang = out.lang;
+    applySettingsPayload({ lang: out.lang });
     S.labels = out.labels || {};
     S.ui = out.ui || {};
     $('langSelect').value = S.lang;
@@ -3675,6 +3866,12 @@ function wire() {
   $('rvNext').addEventListener('click', () => jumpToPly(S.reviewPly + 1));
   $('rvGraph').addEventListener('click', onGraphClick);
   $('rvWorst').addEventListener('click', (event) => {
+    const practice = event.target.closest('.worst-practice');
+    if (practice) {
+      event.stopPropagation();
+      practiceFromReview(Number(practice.dataset.ply));
+      return;
+    }
     const row = event.target.closest('.worst-row');
     if (row) jumpToPly(Number(row.dataset.ply));
   });
@@ -3776,11 +3973,10 @@ async function init() {
   tickClocks();
   try {
     const settings = await api('api/settings');
-    S.lang = settings.lang || S.lang;
     S.labels = settings.labels || {};
     S.ui = settings.ui || {};
     S.authRequired = Boolean(settings.auth_required);
-    applySettingsPayload(settings);
+    applySettingsPayload({ ...settings, lang: settings.lang || S.lang });
     $('langSelect').value = S.lang;
     applyI18n();
     renderSettings();
@@ -3797,7 +3993,10 @@ async function init() {
   await loadAvatars();
   renderSettings();
   setSection(S.section);
-  if (!S.authRequired || S.authToken) loadGames();
+  if (!S.authRequired || S.authToken) {
+    loadProgress();
+    loadGames();
+  }
   try {
     const health = await api('api/health');
     if (!health.engine_present) {

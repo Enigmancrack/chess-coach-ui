@@ -57,13 +57,14 @@ MAX_CLIP_BYTES = 40_000
 MAX_TOTAL_BYTES = 2_500_000
 MAX_CLIPS = 320
 
-#: Encoding ladder: start at 16 kHz / 16 kbps mono and escalate *per clip* only
-#: when the result stops being usable (decode errors or a broken duration).
-#: Rationale: speech at 16 kbps mono is still intelligible, and 199 clips at
-#: ~2 s average stay far below the 2.5 MB budget.  mp3 only - Opus/WebM was not
+#: Encoding ladder: start at 22.05 kHz / 24 kbps mono (the best intelligible
+#: quality) and fall back *per clip* only when the result exceeds the per-clip
+#: budget or stops being usable (decode errors or a broken duration).  Speech at
+#: 16 kHz / 16 kbps stays intelligible, so it is the last-resort fallback that
+#: keeps the whole set inside the 2.5 MB budget.  mp3 only - Opus/WebM was not
 #: measurably smaller at equal intelligibility for these short clips and would
 #: split the manifest extensions.
-TIERS: tuple[tuple[int, str], ...] = ((16_000, "16k"), (22_050, "16k"), (22_050, "24k"))
+TIERS: tuple[tuple[int, str], ...] = ((22_050, "24k"), (22_050, "16k"), (16_000, "16k"))
 
 MIN_SECONDS = 0.4
 MAX_SECONDS = 8.0
@@ -72,53 +73,71 @@ MAX_SECONDS = 8.0
 #: keeps the clip inside the budget without touching a single spoken word.
 RATES = ("+0%", "+10%", "+20%")
 
-#: Game verdicts: three spoken variants each, so the coach does not repeat
+#: Game verdicts: five spoken variants each, so the coach does not repeat
 #: itself on every move of a long game.
 VERDICTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("move.brilliant", (
         "Brilantní tah!",
         "To je nádhera, brilantní.",
         "Brilantní, tohle je mistrovské.",
+        "Perfektní nápad, brilantní tah.",
+        "Brilantní! Tohle je paráda.",
     )),
     ("move.great", (
         "Skvělý tah.",
         "Velmi silné pokračování.",
         "Skvělé, takhle dál.",
+        "Skvělý tah, tohle má hlavu a patu.",
+        "Výborně, tohle je silné.",
     )),
     ("move.best", (
         "Přesně tak, nejlepší tah.",
         "Výborně, to je nejsilnější pokračování.",
         "Nejlepší tah, bravo.",
+        "Správně, to je nejlepší tah.",
+        "Tohle je přesně ono, nejlepší volba.",
     )),
     ("move.good", (
         "Dobrý tah.",
         "To je solidní tah, jen tak dál.",
         "Dobré, rozumný tah.",
+        "Slušný tah, pokračuj.",
+        "Dobrá volba, tak dál.",
     )),
     ("move.book", (
         "Teorie, knižní tah.",
         "Takhle se to hraje, teorie.",
         "Známý tah z učebnice.",
+        "Otevírka, známý postup.",
+        "To je teorie, klasika.",
     )),
     ("move.inaccuracy", (
         "Nepřesnost.",
         "Tohle není nejlepší, ale jde to.",
         "Malá nepřesnost, dá se to.",
+        "Trochu nepřesné, ale nic tragického.",
+        "Nepřesný tah, soupeř to může využít.",
     )),
     ("move.mistake", (
         "Chyba.",
         "Tenhle tah ti ubere výhodu.",
         "To je chyba, soupeř tě potrestá.",
+        "Chyba, přišel jsi o výhodu.",
+        "Tohle je chyba, dávej pozor.",
     )),
     ("move.blunder", (
         "Hrubá chyba!",
         "Ach, to je velká chyba.",
         "Hrubka, tohle bolí.",
+        "To je hrubka, pozor na figury.",
+        "Velká chyba, tahle bolí.",
     )),
     ("move.miss", (
         "Minul jsi silnější tah.",
         "Neviděl jsi lepší možnost.",
         "Škoda, nejlepší tah ti unikl.",
+        "Unikl ti lepší tah.",
+        "Škoda, mohl jsi zahrát silněji.",
     )),
 )
 
@@ -211,6 +230,22 @@ ENCOURAGEMENT: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("warn.time", (
         "Dochází čas.",
         "Máš málo času, zrychli.",
+    )),
+)
+
+#: End-of-game review summary keyed by accuracy band.
+REVIEW: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("review.good", (
+        "Pěkná partie, přesnost vysoká.",
+        "Tohle byla slušná hra, tak dál.",
+    )),
+    ("review.mixed", (
+        "Partie měla své světlé i temné chvíle.",
+        "Mix dobrého i chybného, je na čem pracovat.",
+    )),
+    ("review.bad", (
+        "Neber si to moc, každá partie něco naučí.",
+        "Dnes to nevyšlo, zkus to znovu a půjde to lépe.",
     )),
 )
 
@@ -312,6 +347,7 @@ def planned_clips() -> list[Clip]:
         *EVENTS,
         *PUZZLES,
         *ENCOURAGEMENT,
+        *REVIEW,
         *LEGACY,
     ]
     for index, tip in enumerate(TIPS, start=1):
@@ -382,8 +418,9 @@ def synthesise(text: str, dest: Path) -> int:
     """Render ``text`` into ``dest``; return the final size in bytes.
 
     For each speaking rate the encoding ladder (``TIERS``) is walked from the
-    cheapest tier upwards; a tier is kept only when the clip decodes cleanly,
-    fits ``MAX_CLIP_BYTES`` and lasts within 0.25 s of the rendered source.
+    highest-quality tier downwards; a tier is kept only when the clip decodes
+    cleanly, fits ``MAX_CLIP_BYTES`` and lasts within 0.25 s of the rendered
+    source.
     """
     edge_tts = _binary("edge-tts")
     ffmpeg = _binary("ffmpeg")

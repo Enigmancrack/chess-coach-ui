@@ -2,7 +2,7 @@
   "version": 2,
   "voice": "cs-CZ-AntoninNeural",
   "lang": "cs",
-  "generated": "2026-12-13",
+  "generated": "2026-12-15",
   "clips": [
     {
       "intent": "move.brilliant",
@@ -20,6 +20,16 @@
       "text": "Brilantní, tohle je mistrovské."
     },
     {
+      "intent": "move.brilliant",
+      "file": "tts/cs/move-brilliant-4.mp3",
+      "text": "Perfektní nápad, brilantní tah."
+    },
+    {
+      "intent": "move.brilliant",
+      "file": "tts/cs/move-brilliant-5.mp3",
+      "text": "Brilantní! Tohle je paráda."
+    },
+    {
       "intent": "move.great",
       "file": "tts/cs/move-great-1.mp3",
       "text": "Skvělý tah."
@@ -33,6 +43,16 @@
       "intent": "move.great",
       "file": "tts/cs/move-great-3.mp3",
       "text": "Skvělé, takhle dál."
+    },
+    {
+      "intent": "move.great",
+      "file": "tts/cs/move-great-4.mp3",
+      "text": "Skvělý tah, tohle má hlavu a patu."
+    },
+    {
+      "intent": "move.great",
+      "file": "tts/cs/move-great-5.mp3",
+      "text": "Výborně, tohle je silné."
     },
     {
       "intent": "move.best",
@@ -50,6 +70,16 @@
       "text": "Nejlepší tah, bravo."
     },
     {
+      "intent": "move.best",
+      "file": "tts/cs/move-best-4.mp3",
+      "text": "Správně, to je nejlepší tah."
+    },
+    {
+      "intent": "move.best",
+      "file": "tts/cs/move-best-5.mp3",
+      "text": "Tohle je přesně ono, nejlepší volba."
+    },
+    {
       "intent": "move.good",
       "file": "tts/cs/move-good-1.mp3",
       "text": "Dobrý tah."
@@ -63,6 +93,16 @@
       "intent": "move.good",
       "file": "tts/cs/move-good-3.mp3",
       "text": "Dobré, rozumný tah."
+    },
+    {
+      "intent": "move.good",
+      "file": "tts/cs/move-good-4.mp3",
+      "text": "Slušný tah, pokračuj."
+    },
+    {
+      "intent": "move.good",
+      "file": "tts/cs/move-good-5.mp3",
+      "text": "Dobrá volba, tak dál."
     },
     {
       "intent": "move.book",
@@ -80,6 +120,16 @@
       "text": "Známý tah z učebnice."
     },
     {
+      "intent": "move.book",
+      "file": "tts/cs/move-book-4.mp3",
+      "text": "Otevírka, známý postup."
+    },
+    {
+      "intent": "move.book",
+      "file": "tts/cs/move-book-5.mp3",
+      "text": "To je teorie, klasika."
+    },
+    {
       "intent": "move.inaccuracy",
       "file": "tts/cs/move-inaccuracy-1.mp3",
       "text": "Nepřesnost."
@@ -93,6 +143,16 @@
       "intent": "move.inaccuracy",
       "file": "tts/cs/move-inaccuracy-3.mp3",
       "text": "Malá nepřesnost, dá se to."
+    },
+    {
+      "intent": "move.inaccuracy",
+      "file": "tts/cs/move-inaccuracy-4.mp3",
+      "text": "Trochu nepřesné, ale nic tragického."
+    },
+    {
+      "intent": "move.inaccuracy",
+      "file": "tts/cs/move-inaccuracy-5.mp3",
+      "text": "Nepřesný tah, soupeř to může využít."
     },
     {
       "intent": "move.mistake",
@@ -110,6 +170,16 @@
       "text": "To je chyba, soupeř tě potrestá."
     },
     {
+      "intent": "move.mistake",
+      "file": "tts/cs/move-mistake-4.mp3",
+      "text": "Chyba, přišel jsi o výhodu."
+    },
+    {
+      "intent": "move.mistake",
+      "file": "tts/cs/move-mistake-5.mp3",
+      "text": "Tohle je chyba, dávej pozor."
+    },
+    {
       "intent": "move.blunder",
       "file": "tts/cs/move-blunder-1.mp3",
       "text": "Hrubá chyba!"
@@ -125,6 +195,16 @@
       "text": "Hrubka, tohle bolí."
     },
     {
+      "intent": "move.blunder",
+      "file": "tts/cs/move-blunder-4.mp3",
+      "text": "To je hrubka, pozor na figury."
+    },
+    {
+      "intent": "move.blunder",
+      "file": "tts/cs/move-blunder-5.mp3",
+      "text": "Velká chyba, tahle bolí."
+    },
+    {
       "intent": "move.miss",
       "file": "tts/cs/move-miss-1.mp3",
       "text": "Minul jsi silnější tah."
@@ -138,6 +218,16 @@
       "intent": "move.miss",
       "file": "tts/cs/move-miss-3.mp3",
       "text": "Škoda, nejlepší tah ti unikl."
+    },
+    {
+      "intent": "move.miss",
+      "file": "tts/cs/move-miss-4.mp3",
+      "text": "Unikl ti lepší tah."
+    },
+    {
+      "intent": "move.miss",
+      "file": "tts/cs/move-miss-5.mp3",
+      "text": "Škoda, mohl jsi zahrát silněji."
     },
     {
       "intent": "game.start",
@@ -338,6 +428,36 @@
       "intent": "warn.time",
       "file": "tts/cs/warn-time-2.mp3",
       "text": "Máš málo času, zrychli."
+    },
+    {
+      "intent": "review.good",
+      "file": "tts/cs/review-good-1.mp3",
+      "text": "Pěkná partie, přesnost vysoká."
+    },
+    {
+      "intent": "review.good",
+      "file": "tts/cs/review-good-2.mp3",
+      "text": "Tohle byla slušná hra, tak dál."
+    },
+    {
+      "intent": "review.mixed",
+      "file": "tts/cs/review-mixed-1.mp3",
+      "text": "Partie měla své světlé i temné chvíle."
+    },
+    {
+      "intent": "review.mixed",
+      "file": "tts/cs/review-mixed-2.mp3",
+      "text": "Mix dobrého i chybného, je na čem pracovat."
+    },
+    {
+      "intent": "review.bad",
+      "file": "tts/cs/review-bad-1.mp3",
+      "text": "Neber si to moc, každá partie něco naučí."
+    },
+    {
+      "intent": "review.bad",
+      "file": "tts/cs/review-bad-2.mp3",
+      "text": "Dnes to nevyšlo, zkus to znovu a půjde to lépe."
     },
     {
       "intent": "capture.good",

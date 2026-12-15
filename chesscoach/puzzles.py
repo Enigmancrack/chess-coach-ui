@@ -31,12 +31,13 @@ import chess
 
 from . import i18n, importer, review, rules
 from . import lessons as lesson_data
-from .storage import atomic_write_json
+from .storage import INTERVALS_DAYS, atomic_write_json
 
 #: Version tag stored next to the deck so a future format change is detectable.
 DECK_VERSION = 1
 DECK_FILE = "puzzles.json"
 MAX_PUZZLES = 500
+SECONDS_PER_DAY = 86400
 #: Positions re-analysed during one scan (the stored best move is always free).
 SCAN_BUDGET = 40
 COACH_REVIEW_DEPTH = int(os.environ.get("COACH_REVIEW_DEPTH", "12"))
@@ -48,6 +49,26 @@ SOURCE_LESSON = "lesson"
 def puzzle_id(fen: str, played_uci: str | None) -> str:
     """Stable card id — the same position played the same way is one card."""
     return hashlib.sha1(f"{fen}|{played_uci or ''}".encode()).hexdigest()[:12]
+
+
+def _as_float(value: Any, default: float = 0.0) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _as_int(value: Any, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def is_due(card: Puzzle, now: float | None = None) -> bool:
+    """True when the card's due timestamp is at or before ``now`` (legacy 0 = due)."""
+    stamp = now if now is not None else time.time()
+    return card.due <= stamp
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +86,10 @@ class Puzzle:
     created: float
     attempts: int
     solved: bool
+    reps: int = 0
+    due: float = 0.0
+    last: float = 0.0
+    lapses: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -81,6 +106,10 @@ class Puzzle:
             "created": self.created,
             "attempts": self.attempts,
             "solved": self.solved,
+            "reps": self.reps,
+            "due": self.due,
+            "last": self.last,
+            "lapses": self.lapses,
         }
 
     @classmethod
@@ -114,8 +143,12 @@ class Puzzle:
                 origin=str(data.get("origin") or ""),
                 ply=ply,
                 created=float(data.get("created") or 0.0),
-                attempts=max(0, int(data.get("attempts") or 0)),
+                attempts=max(0, _as_int(data.get("attempts"), 0)),
                 solved=bool(data.get("solved")),
+                reps=max(0, _as_int(data.get("reps"), 0)),
+                due=_as_float(data.get("due"), 0.0),
+                last=_as_float(data.get("last"), 0.0),
+                lapses=max(0, _as_int(data.get("lapses"), 0)),
             )
         except (KeyError, TypeError, ValueError):
             return None
@@ -208,48 +241,53 @@ class PuzzleDeck:
                 return card
         return None
 
-    def next(self) -> Puzzle | None:
-        """The oldest unsolved card — the one the player should see first."""
-        pending = [card for card in self.read() if not card.solved]
-        if not pending:
+    def next(self, now: float | None = None) -> Puzzle | None:
+        """The first due card, earliest due first (legacy due 0 counts as due)."""
+        stamp = now if now is not None else time.time()
+        due = [card for card in self.read() if card.due <= stamp]
+        if not due:
             return None
-        pending.sort(key=lambda card: (card.created, card.id))
-        return pending[0]
+        due.sort(key=lambda card: (card.due, card.created, card.id))
+        return due[0]
 
-    def stats(self) -> dict[str, Any]:
+    def stats(self, now: float | None = None) -> dict[str, Any]:
+        stamp = now if now is not None else time.time()
         cards = self.read()
         by_source = {SOURCE_GAME: 0, SOURCE_LESSON: 0}
+        by_verdict: dict[str, int] = {}
         for card in cards:
             by_source[card.source] = by_source.get(card.source, 0) + 1
+            by_verdict[card.verdict] = by_verdict.get(card.verdict, 0) + 1
         solved = sum(1 for card in cards if card.solved)
         return {
             "total": len(cards),
             "solved": solved,
-            # "due" = everything still waiting for the player.
-            "due": len(cards) - solved,
+            "due": sum(1 for card in cards if card.due <= stamp),
+            "learning": sum(1 for card in cards if card.attempts > 0 and not card.solved),
             "by_source": by_source,
+            "by_verdict": by_verdict,
         }
 
     # ── mutations ──────────────────────────────────────────────────────────
-    def record(self, pid: str, *, correct: bool) -> Puzzle | None:
-        """Book one attempt (used by the board pipeline and by the API)."""
+    def record(self, pid: str, correct: bool = False, now: float | None = None) -> Puzzle | None:
+        """Book one attempt and schedule the card (used by the board pipeline and by the API)."""
+        stamp = now if now is not None else time.time()
         with self._lock:
             cards = self.read()
             for index, card in enumerate(cards):
                 if card.id != pid:
                     continue
-                updated = replace(
-                    card,
-                    attempts=card.attempts + 1,
-                    solved=card.solved or correct,
-                )
+                updated = _schedule(card, bool(correct), stamp)
                 cards[index] = updated
                 self.write(cards)
                 return updated
             return None
 
-    def attempt(self, pid: str, uci: str) -> dict[str, Any] | None:
+    def attempt(
+        self, pid: str, uci: str, now: float | None = None
+    ) -> dict[str, Any] | None:
         """Compare ``uci`` with the stored solution; returns None for unknown id."""
+        stamp = now if now is not None else time.time()
         with self._lock:
             cards = self.read()
             for index, card in enumerate(cards):
@@ -261,15 +299,34 @@ class PuzzleDeck:
                     return {"error": "invalid"}
                 played_san = board.san(move)
                 correct = move.uci() == card.solution
-                updated = replace(
-                    card,
-                    attempts=card.attempts + 1,
-                    solved=card.solved or correct,
-                )
+                updated = _schedule(card, correct, stamp)
                 cards[index] = updated
                 self.write(cards)
                 return {"correct": correct, "played_san": played_san, "puzzle": updated}
             return None
+
+
+def _schedule(card: Puzzle, correct: bool, now: float) -> Puzzle:
+    """Spaced-repetition transition for one answer at ``now`` (epoch seconds)."""
+    if correct:
+        reps = min(max(0, card.reps) + 1, len(INTERVALS_DAYS))
+        return replace(
+            card,
+            attempts=card.attempts + 1,
+            solved=True,
+            reps=reps,
+            due=now + INTERVALS_DAYS[reps - 1] * SECONDS_PER_DAY,
+            last=now,
+        )
+    return replace(
+        card,
+        attempts=card.attempts + 1,
+        solved=False,
+        reps=0,
+        lapses=card.lapses + 1,
+        due=now,
+        last=now,
+    )
 
 
 # ── game source ────────────────────────────────────────────────────────────
@@ -336,6 +393,69 @@ def _stamp(record: dict[str, Any], now: float) -> float:
     return now
 
 
+def _card_for_move(
+    board: chess.Board,
+    move: chess.Move,
+    *,
+    ply: int,
+    raw_uci: str,
+    san: str,
+    rec: dict[str, Any] | None,
+    my_color: str,
+    created: float,
+    origin: str,
+    engine: Any,
+    depth: int,
+    box: list[int],
+) -> tuple[Puzzle | None, bool]:
+    """Card for one qualifying blunder/mistake/miss ply, or ``(None, skipped)``."""
+    if rec is None:
+        return None, False
+    verdict = str(rec.get("verdict") or "")
+    player_turn = ("white" if board.turn == chess.WHITE else "black") == my_color
+    if not (
+        player_turn
+        and verdict in GAME_VERDICTS
+        and not board.is_game_over(claim_draw=True)
+        and str(rec.get("uci") or raw_uci) == raw_uci
+    ):
+        return None, False
+    fen_before = board.fen()
+    solution = None
+    best_uci = rec.get("best_uci")
+    if isinstance(best_uci, str) and best_uci:
+        candidate = rules.normalise_uci(board, best_uci)
+        if candidate is not None:
+            solution = candidate.uci()
+    if solution is None and engine is not None and box[0] > 0:
+        box[0] -= 1
+        lines = review._safe_analyse(board.copy(), engine, depth, 1)
+        if lines and lines[0].uci:
+            solution = lines[0].uci
+    if solution is None:
+        return None, True
+    if solution == move.uci():
+        return None, False
+    return (
+        Puzzle(
+            id=puzzle_id(fen_before, raw_uci),
+            source=SOURCE_GAME,
+            fen=fen_before,
+            solution=solution,
+            best_san=board.san(chess.Move.from_uci(solution)),
+            played_uci=raw_uci,
+            played_san=san or board.san(move),
+            verdict=verdict,
+            origin=origin,
+            ply=ply,
+            created=created + ply * 0.001,
+            attempts=0,
+            solved=False,
+        ),
+        False,
+    )
+
+
 def scan_game(
     record: dict[str, Any],
     *,
@@ -375,50 +495,85 @@ def scan_game(
             break
         if move not in board.legal_moves:
             break
-        rec = verdicts.get(ply)
-        verdict = str(rec.get("verdict") or "") if rec else ""
-        player_turn = ("white" if board.turn == chess.WHITE else "black") == my_color
-        if (
-            rec is not None
-            and player_turn
-            and verdict in GAME_VERDICTS
-            and not board.is_game_over(claim_draw=True)
-            and str(rec.get("uci") or raw_uci) == raw_uci
-        ):
-            fen_before = board.fen()
-            solution = None
-            best_uci = rec.get("best_uci")
-            if isinstance(best_uci, str) and best_uci:
-                candidate = rules.normalise_uci(board, best_uci)
-                if candidate is not None:
-                    solution = candidate.uci()
-            if solution is None and engine is not None and box[0] > 0:
-                box[0] -= 1
-                lines = review._safe_analyse(board.copy(), engine, depth, 1)
-                if lines and lines[0].uci:
-                    solution = lines[0].uci
-            if solution is None:
-                skipped += 1
-            elif solution != move.uci():
-                cards.append(
-                    Puzzle(
-                        id=puzzle_id(fen_before, raw_uci),
-                        source=SOURCE_GAME,
-                        fen=fen_before,
-                        solution=solution,
-                        best_san=board.san(chess.Move.from_uci(solution)),
-                        played_uci=raw_uci,
-                        played_san=san or board.san(move),
-                        verdict=verdict,
-                        origin=origin,
-                        ply=ply,
-                        created=created + ply * 0.001,
-                        attempts=0,
-                        solved=False,
-                    )
-                )
+        card, missed = _card_for_move(
+            board,
+            move,
+            ply=ply,
+            raw_uci=raw_uci,
+            san=san,
+            rec=verdicts.get(ply),
+            my_color=my_color,
+            created=created,
+            origin=origin,
+            engine=engine,
+            depth=depth,
+            box=box,
+        )
+        if card is not None:
+            cards.append(card)
+        if missed:
+            skipped += 1
         board.push(move)
     return cards, skipped
+
+
+def puzzle_from_ply(
+    record: dict[str, Any],
+    ply: int,
+    *,
+    engine: Any = None,
+    depth: int = COACH_REVIEW_DEPTH,
+    now: float | None = None,
+) -> Puzzle | None:
+    """Build the puzzle card for one specific ply of a stored game (practice-from-blunder)."""
+    stamp = now if now is not None else time.time()
+    if isinstance(ply, bool) or not isinstance(ply, (int, float)):
+        return None
+    target = int(ply)
+    if target < 1:
+        return None
+    if not isinstance(record, dict):
+        return None
+    moves = _game_moves(record)
+    if not moves:
+        return None
+    start_fen = str(record.get("start_fen") or chess.STARTING_FEN)
+    try:
+        board = chess.Board(start_fen)
+    except ValueError:
+        return None
+    if not board.is_valid():
+        return None
+    my_color = str(record.get("my_color") or "white").lower()
+    origin = str(record.get("gid") or record.get("id") or record.get("game_id") or "")
+    created = _stamp(record, stamp)
+    verdicts = _verdict_map(record)
+    box = [1]
+    for current_ply, raw_uci, san in moves:
+        try:
+            move = chess.Move.from_uci(raw_uci)
+        except ValueError:
+            return None
+        if move not in board.legal_moves:
+            return None
+        if current_ply == target:
+            card, _ = _card_for_move(
+                board,
+                move,
+                ply=current_ply,
+                raw_uci=raw_uci,
+                san=san,
+                rec=verdicts.get(current_ply),
+                my_color=my_color,
+                created=created,
+                origin=origin,
+                engine=engine,
+                depth=depth,
+                box=box,
+            )
+            return card
+        board.push(move)
+    return None
 
 
 # ── lesson source ──────────────────────────────────────────────────────────

@@ -2,7 +2,7 @@
 
 [English](README.md) · **Čeština** · [Deutsch](README.de.md) · [Español](README.es.md)
 
-> Kanonická dokumentace pro 1.2.0 je [README.md](README.md); tento překlad popisuje základní instalaci a ovládání.
+> Kanonická dokumentace pro 1.3.0 je [README.md](README.md); tento překlad popisuje základní instalaci a ovládání.
 
 Lokální šachovnice, trenér a poherní review ve stylu chess.com nad
 Stockfishem. Vše běží na `127.0.0.1`: žádný účet, žádný cloud, žádný síťový
@@ -18,14 +18,17 @@ bez přehrávání přes engine.
 | Lekce | 24 interaktivních lekcí od nuly (deska, každá figura, šach, mat jedním tahem, rošáda, en passant, proměna, pat, vidličky, vazby, odtažené útoky, základy zahájení, koncovka král+pěšec, typické chyby) a zkouška z pěti pozic; každá má úlohu na desce, nápovědu, vysvětlení a postup uložený v `~/.chess_coach_games/lessons.json` — a každá běží jako průvodce krok za krokem: stepper `1 / N` s tečkami, „Proč?“ s teorií, mluvená nápověda, mluvené vysvětlení po správném tahu a „Další“ |
 | Avatar a bublina | portrét kouče (`viktor` jako výchozí, dále `scholar` a `coach`) a komiksová bublina, která ukazuje přesně text právě přehrávaného klipu z manifestu, takže neříká nic jiného než hlas; je čitelná i při ztlumeném zvuku, po skončení klipu se po 6 s schová a drží se při hoveru i fokusu |
 | Frekvence řeči | `every_move` (výchozí — verdikt na každý tah hráče v Hrát, Trénink, Moje puzzle i Practice), `teaching` (jen lekce a puzzle) nebo `off`; jeden viditelný přepínač „Hlas trenéra“, hlasitost a minimální odstup 900 ms v `every_move` |
-| Hlas kouče | 199 předpřipravených českých klipů (`cs-CZ-AntoninNeural`) pro 131 záměrů — devět verdiktů, události partie, cíl/nápověda/vysvětlení každé lekce, zpětná vazba k puzzlím, 24 tipů pro začátečníky, pochvaly a varování; za běhu se nic nesyntetizuje ani nestahuje |
+| Hlas kouče | 223 předpřipravených českých klipů (`cs-CZ-AntoninNeural`) pro 134 záměrů — devět verdiktů s pěti mluvčími variantami, události partie, cíl/nápověda/vysvětlení každé lekce, zpětná vazba k puzzlím, 24 tipů pro začátečníky, pochvaly a varování; za běhu se nic nesyntetizuje ani nestahuje. Balík je jen český: anglické UI hlas i bublinu potlačí, dokud nevznikne lokalizovaný anglický balík |
 | Puzzle deck | `chesscoach/puzzles.py` udělá kartu z každé hrubky, chyby a přehlédnutí v uložených partiích a z každé nevyřešené nebo špatně zodpovězené lekce; řešením je uložený nejlepší tah enginu nebo omezená reanalýza, deck leží v `~/.chess_coach_games/puzzles.json` (deduplikace podle id, 500 nejnovějších) a sekce **Moje puzzle** ho hraje na běžné desce |
+| Spaced repetition | každé puzzle a každá úloha lekce jde na žebřík `INTERVALS_DAYS = (1, 3, 7, 21)`: správná odpověď zvýší `reps` (max 4) a nastaví `due = now + interval`, špatná odpověď `reps` vynuluje, přičte lapse a položku vystaví hned; `GET /api/puzzles/next` vrací nejbližší splatnou kartu (staré karty s `due=0` jsou splatné) a `GET /api/progress` hlásí počty splatných a učících se |
+| Přehled pokroku | režim **Pokrok / Progress** ukazuje `GET /api/progress`: lekce dokončené / celkem úloh a počet splatných, puzzle vyřešené / celkem, splatné a učící se, a počty zdrojů puzzlí (`game` / `lesson`) |
+| Procvičení z hrubky | každý řádek nejhoršího momentu v review má tlačítko **Procvičit / Practice**: `POST /api/puzzles/practice` s `{gid, ply}` postaví kartu pro jeden tah ze uložené partie přes `puzzle_from_ply(record, ply, engine=ENGINE)`, sloučí ji bez ztráty stávajícího pokroku a otevře v **Moje puzzle** |
 | ELO presety | 800 / 1000 / 1200 / 1500 / 1800 / 2100 nebo vypnuto; `UCI_Elo` od 1320, pod tím Skill Level 0–4; adaptivní režim posune rating po partii (výhra +60, remíza +30, prohra −40, rozsah 800–2100) |
 | Deska a ovládání | drag & drop i klik–klik, braní kliknutím na soupeřovu figuru, přepnutí výběru, výběr Q/R/B/N při proměně, snap-back se zatřesením při nelegálním položení, druhé kliknutí zruší výběr, drag ghost a kroužek původu, touch drag s long-press 120 ms, `Esc` zruší výběr i premove; nelegální UCI se nikdy neodešle |
 | Klávesnice a přístupnost | šipky pohybují kurzorem po desce, `Enter`/`Space` vybírá a potvrzuje cíl, takže celou partii jde odehrát bez myši; `role="grid"` s `aria-label` u každého pole, `aria-live` hlášení, focus ring, skip link a respektovaný `prefers-reduced-motion` |
 | Stav desky | tečky legálních tahů, kroužky braní, žlutě poslední tah obou stran, červený král v šachu, animace tahu 200 ms, během partie se deska nepřekresluje celá |
 | Témata | 9 desek, 8 sad figur, 2 zvuková témata (`default`, `beat`), zvuky pro tah, braní, rošádu, šach, proměnu, start/konec, deset sekund a ilegální tah |
-| Režimy | **Hrát** (volná hra), **Trénink** (lekce), **Moje puzzle** (deck z vlastních partií a nevyřešených lekcí), **Practice** (partie s botem a hlasem); chipy kouče zůstávají `training`/`sharp`/`analysis` a read-only `import` |
+| Režimy | **Hrát** (volná hra), **Trénink** (lekce), **Moje puzzle** (deck z vlastních partií a nevyřešených lekcí), **Practice** (partie s botem a hlasem), **Pokrok** (přehled pokroku); chipy kouče zůstávají `training`/`sharp`/`analysis` a read-only `import` |
 | Hodiny | server-authoritative pro obě strany: čas se odečítá tomu, kdo je na tahu (i Stockfishe, dokud přemýšlí), po tahu se přičte increment, detekuje se pád vlajky a výsledek |
 | Živý trenér | okamžitý odznak (brilliant / great / best / good / book / inaccuracy / mistake / blunder / miss) a jedna věta, co bylo lepší a o kolik centipawnů |
 | Review | přesnost, počty kategorií, průměrná ztráta, nejhorší momenty s nejlepší alternativou, canvas eval graf, šipky nejlepší/sehraný tah, ovládání klávesnicí, export PGN |
@@ -48,7 +51,9 @@ curl -s http://127.0.0.1:8770/api/health
 # {"ok": true, "stockfish": "...", "engine_present": true}
 ```
 
-Otevři `http://127.0.0.1:8770`. Jiný host, port nebo Stockfish:
+Otevři `http://127.0.0.1:8770`. Pro PWA instalaci a service worker na LAN je
+potřeba HTTPS — možnosti jsou v [`docs/HTTPS.md`](docs/HTTPS.md). Jiný host,
+port nebo Stockfish:
 
 ```bash
 .venv/bin/python -m chesscoach.server --host 127.0.0.1 --port 9000
@@ -58,7 +63,7 @@ COACH_STOCKFISH=/cesta/stockfish .venv/bin/python -m chesscoach.server
 Kontroly:
 
 ```bash
-.venv/bin/python -m pytest -q           # 340 testů, fake engine
+.venv/bin/python -m pytest -q           # 373 testů, fake engine
 node --check chesscoach/static/app.js
 node --check chesscoach/static/motion.js
 node --check chesscoach/static/sw.js
@@ -70,10 +75,13 @@ node --check chesscoach/static/sw.js
 `pre-commit install` (po `pip install -e ".[dev]"`) spustí před commitem ruff,
 ruff-format a `node --check` na třech browser skriptech.
 
-Hlas kouče: 199 klipů v `chesscoach/static/tts/cs/` (celkem 1 345 040 B,
-největší 15 128 B) jsou build artefakt v repu, aplikace jen čte
+Hlas kouče: 223 klipů v `chesscoach/static/tts/cs/` (celkem 2 206 468 B,
+největší 22 561 B) jsou build artefakt v repu, aplikace jen čte
 `tts/manifest.json` a přehrává uvedené soubory. Manifest je v2 — plochý seznam,
 kde každý klip nese vlastní `text`, a právě ten text vykresluje bublina.
+V 1.3.0 má každý verdikt pět mluvených variant, po dohrání partie kouč jednou
+shrne výsledek (`review.good` / `review.mixed` / `review.bad` podle přesnosti)
+a klipy jsou generované v 22,05 kHz / 24 kbps.
 Přegenerování na build stroji (potřebuje `edge-tts`, `ffmpeg`, `ffprobe`):
 
 ```bash
@@ -85,8 +93,16 @@ python3 tools/gen_tts.py --dry-run        # vypíše plán, nic nezapíše
 ```
 
 Generátor hlídá rozpočet (150–320 klipů, ≤ 40 kB na klip, ≤ 2,5 MB celkem,
-mono 22,05 kHz MP3), bere texty lekcí z `lessons.py` a `i18n.py` místo
+mono 22,05 kHz / 24 kbps MP3, pro vzácné dlouhé klipy fallback 22,05 kHz /
+16 kbps a 16 kHz / 16 kbps), bere texty lekcí z `lessons.py` a `i18n.py` místo
 ručně opsaných řetězců a `manifest.json` přepisuje atomicky.
+
+Service worker (`chesscoach/static/sw.js`) přednačte `./tts/manifest.json` a
+odpovědi pod `/tts/` (manifest i MP3) ukládá do samostatné cache `coach-tts-v1`
+(cache-first, fallback na síť), takže hlas funguje i offline; `/api/*` se nikdy
+nezachytává ani neukládá do cache. Cache shellu je `coach-1.3.0`. Anglické UI
+český hlasový balík nepřehrává: `app.js` hlas i bublinu potlačí a při změně
+jazyka okamžitě zastaví běžící klip. Anglické klipy v 1.3.0 neexistují.
 
 ## Avatary kouče
 
@@ -160,25 +176,28 @@ zvolené frekvence.
 | `clock.py` | serverové hodiny s injektovatelným časem pro testy |
 | `engine.py` | adaptér na Stockfish (`analyse`, `play`, úrovně 4–16, ELO presety přes `UCI_Elo`/Skill Level) |
 | `lessons.py` | data-only kurz 24 lekcí: FEN, přijímané UCI tahy, vynucená odpověď, klíče nápovědy/vysvětlení, koncepty |
-| `puzzles.py` | `Puzzle` a `PuzzleDeck`: sken uložených partií a postupu lekcí, deduplikace podle `sha1(fen + played_uci)[:12]`, deck v `~/.chess_coach_games/puzzles.json` |
+| `puzzles.py` | `Puzzle` a `PuzzleDeck`: sken uložených partií a postupu lekcí, deduplikace podle `sha1(fen + played_uci)[:12]`, SRS plánování (`reps`, `due`, `last`, `lapses`, `INTERVALS_DAYS` 1/3/7/21 dní), `next`/`stats`, `puzzle_from_ply`, deck v `~/.chess_coach_games/puzzles.json` |
 | `chesscoach/static/tts/` | předrenderované české klipy kouče + `manifest.json` v2 (jeden plochý seznam `{intent, file, text}`, hlas, rozpočet) |
 | `chesscoach/static/avatars/` | tři portréty kouče a jejich náhledy (provenance v `docs/avatars/LICENSE.md`) |
 | `review.py` | klasifikace, accuracy, analýza celé partie, PGN, profil hráče |
 | `importer.py` | parsování deníků a uložených partií, ukotvení v průběhu hry, reuse uložených evaluací |
 | `chesscoach/coach.py` | terminálový klient |
 | `i18n.py` | české a anglické texty UI |
-| `chesscoach/storage.py` | JSON úložiště partií (seam pro pozdější SQLite) |
+| `chesscoach/storage.py` | atomické JSON úložiště partií, webových her a `LessonProgress` (`lessons.json`, SRS `mark_task`/`due_tasks`); definuje `INTERVALS_DAYS` |
 | `chesscoach/static/` | `index.html`, `style.css`, `app.js`, `motion.js`, vendornuté assety |
 
-API: `GET /api/health|themes|avatars|settings|state|review|pgn|games|lessons|lessons/<id>|puzzles|puzzles/next`,
-`POST /api/new|move|takeback|resign|review|import|settings|lesson|lesson/hint|delete|puzzles/attempt|puzzles/scan`,
+API: `GET /api/health|themes|avatars|settings|state|review|pgn|games|lessons|lessons/<id>|puzzles|puzzles/next|progress`,
+`POST /api/new|move|takeback|resign|review|import|settings|lesson|lesson/hint|delete|puzzles/attempt|puzzles/scan|puzzles/practice`,
 `DELETE /api/puzzles/<id>`.
 Chyby jsou JSON se statusem 400/404/409. `state` vrací FEN, tahy, legální cíle
 (jen když je na tahu člověk), hodiny, výsledek, eval a poznámku trenéra.
 `settings` nese `elo`, `elo_presets`, `elo_effective`, `adaptive`, `voice`,
 `voice_volume`, `speech_mode`, `avatar`, `avatar_ids`, `bubble` a `puzzle_hint`;
-`lessons` vrací kurz i s postupem, `puzzles` deck se `stats` a `puzzles/next`
-nejstarší nevyřešenou kartu.
+`lessons` vrací kurz i s postupem, `puzzles` deck se `stats` (včetně `learning`
+a `by_verdict`), `puzzles/next` nejbližší splatnou kartu nebo `{"puzzle": null}`,
+`puzzles/attempt` vrací přenaplánovanou kartu, `puzzles/practice` bere `{gid, ply}`
+a vrací spuštěnou kartu (`puzzle_id`) a `progress` vrací
+`{lessons: {total, completed, due}, puzzles: <stats>}`.
 
 ## Ověření
 
@@ -204,7 +223,8 @@ ztráta 32,0 cp), PGN a rezignaci.
 - **Jeden proces Stockfishe za zámkem.** Review a tah bota se serializují;
   dlouhý review zdrží další odpověď bota.
 - **Adaptivní ELO se učí jen z dohraných partií, ne z importovaných dat.**
-  Spaced repetition ani drilly nad rámem lekcí nejsou.
+  Spaced repetition plánuje jen puzzle a úlohy lekcí; samostatné drilly nad
+  rámec lekcí nejsou.
 - **Vizuál je ověřený jen syntakticky a přes API.** V prostředí buildu neběžel
   prohlížeč, takže rozměry na malých displejích a přesné barvy nejsou
   zkontrolované.

@@ -25,6 +25,23 @@ lessons run as a wizard, and `chesscoach/puzzles.py` builds a puzzle deck from
 the player's own blunders and from unsolved or wrongly answered lesson tasks
 (`~/.chess_coach_games/puzzles.json`, served under `/api/puzzles*`).
 
+Since 1.2.2 the voice layer is stricter and works offline: `motion.js` keeps
+distinct brilliant/great/miss intents, never repeats a variant back-to-back,
+ranks intents for preemption and computes SFX ducking; `app.js` suppresses the
+Czech-only voice pack in the English UI, fixes the verdict bubble against
+secondary asides and only warns `warn.hanging` on bad verdicts; and `sw.js`
+caches `/tts/` clips in a separate runtime cache for the PWA.
+
+Since 1.3.0 the deck and the lesson tasks are scheduled: `Puzzle` and
+`LessonProgress` rows carry `reps`/`due`/`last` (plus `lapses` on a puzzle) on
+the shared `INTERVALS_DAYS = (1, 3, 7, 21)` ladder, `GET /api/progress` feeds
+the **Pokrok** panel, and `POST /api/puzzles/practice` turns any ply of a
+stored game into a practice card from the review's worst-moment rows. The voice
+pack ships 223 clips / 134 intents with five variants per verdict and the
+`review.good`/`review.mixed`/`review.bad` summary spoken once per game.
+
+
+
 ## Invariants (break these and the app is wrong, not just ugly)
 
 1. **The server owns the clock.** The browser only interpolates between
@@ -52,10 +69,14 @@ the player's own blunders and from unsolved or wrongly answered lesson tasks
    is pytest + `node --check` + `tests/e2e_api.py` (real HTTP, real
    Stockfish). The UI is not driven by a browser automation tool and must not
    become dependent on one.
-7. **Nothing is synthesised or fetched at runtime.** The coach voice is a set of
-   committed MP3s described by `chesscoach/static/tts/manifest.json`; `app.js`
-   plays only paths listed there, and `tools/gen_tts.py` (the only build-time
-   network user) is never imported by the package.
+7. **Nothing is synthesised at runtime; TTS files are cached, not generated.**
+   The coach voice is a set of committed MP3s described by
+   `chesscoach/static/tts/manifest.json`; `app.js` plays only paths listed
+   there, and `tools/gen_tts.py` (the only build-time network user) is never
+   imported by the package. `sw.js` precaches `./tts/manifest.json` and caches
+   same-origin `/tts/` responses in the separate `coach-tts-v1` cache
+   (cache-first with network fallback), so installed PWAs keep the voice
+   offline; `/api/*` is never intercepted or cached.
 8. **Speech text and bubble text are one string.** The bubble renders the
    `text` field of the very clip that plays, resolved from the manifest in
    `app.js` — never a second copy of the sentence in JS, and never a translation
@@ -66,6 +87,9 @@ the player's own blunders and from unsolved or wrongly answered lesson tasks
    `~/.chess_coach_games/puzzles.json`; an id is
    `sha1(fen|played_uci)[:12]`, so a re-scan merges instead of duplicating, and
    a corrupt deck resets with one warning instead of taking the server down.
+   SRS progress (`reps`, `due`, `last`, `lapses`) belongs to the stored card:
+   `merge` and `read` must preserve it when an id already exists, and legacy
+   rows without those fields load with defaults (`due=0` means due now).
 10. **Lessons are data, not code.** `chesscoach/lessons.py` holds FEN plus
     accepted UCI moves; validation, replies and progress belong to
     `LessonGame`/`server.py`. A lesson move must be legal per python-chess — the
@@ -73,37 +97,56 @@ the player's own blunders and from unsolved or wrongly answered lesson tasks
 11. **The static gate is part of the definition of done.** `ruff check chesscoach
     tests tools` and `mypy chesscoach` must be clean; `pre-commit` runs ruff,
     ruff-format and `node --check` on the three browser scripts.
+12. **Voice language must match the UI language.** 1.3.0 ships only the Czech
+    clip pack. `MOTION.manifestMatchesLang(manifestLang, uiLang)` returns
+    false when both are non-empty and differ; `app.js` then blocks the voice
+    and bubble in `voiceReady()`/`speak()`, and a `lang` change in
+    `applySettingsPayload` calls `stopSpeech()` and hides the bubble
+    immediately. Never play the Czech pack in the English UI; do not invent an
+    English pack without real generated clips and a matching manifest `lang`.
+13. **Spaced repetition is server-owned and epoch-second.** `INTERVALS_DAYS =
+    (1, 3, 7, 21)` lives in `chesscoach/storage.py` and is shared by puzzles
+    and lesson tasks. `PuzzleDeck.record`/`attempt` and
+    `LessonProgress.mark_task` take an injectable `now` (default
+    `time.time()`); a correct answer advances `reps` (cap 4) and sets `due =
+    now + interval * 86400`, a wrong answer resets `reps = 0`, records a lapse
+    and sets `due = now`. `PuzzleDeck.next(now)` returns the earliest due card
+    sorted by `(due, created, id)` (legacy `due=0` counts as due, future-due
+    solved cards are skipped), and `due_tasks(now)` returns unsolved or due
+    task keys. `GET /api/progress` is read-only; `POST /api/puzzles/practice`
+    is origin-checked and token-gated like every mutation, reads stored games
+    only and merges the card without overwriting existing progress.
 
 ## File map and ownership
 
 | Path | Owns | Must not |
 |---|---|---|
-| `chesscoach/server.py` | HTTP transport, JSON envelope, game registry (max 40), settings, static files, token/origin checks, CLI flags | contain chess rules, grading text or clock maths |
+| `chesscoach/server.py` | HTTP transport, JSON envelope, game registry (max 40), settings, static files, token/origin checks, CLI flags, `/api/progress`, `/api/puzzles/practice`, `progress_payload()` | contain chess rules, grading text or clock maths |
 | `chesscoach/game.py` | one `Game`/`ImportedGame`: board, clock, bot thread, takeback, review worker, snapshot/restore, state payload | do HTTP, print, or own translations |
 | `chesscoach/rules.py` | legality, UCI normalisation, move flags, material, sacrifice detection | know about HTTP or text |
 | `chesscoach/clock.py` | authoritative per-side time with injectable `now` | talk to the engine |
 | `chesscoach/engine.py` | the single Stockfish process, `analyse`/`play`, `level_limits` and ELO presets (`UCI_Elo` at 1320+, Skill Level 0–4 below) | grade moves or format output |
 | `chesscoach/lessons.py` | data-only course: 24 `Lesson` records (FEN, solutions, reply, i18n keys, teaches) and lookups | import the server, know about HTTP or progress |
-| `chesscoach/puzzles.py` | `Puzzle`/`PuzzleDeck`: scan stored games and lesson progress, dedupe by `sha1(fen|played_uci)[:12]`, atomic `puzzles.json` (cap 500) | speak, run the engine at import time, or write outside `COACH_DATA_DIR` |
-| `chesscoach/static/tts/` | pre-rendered coach clips + `manifest.json` v2 (flat `{intent, file, text}` list, voice, budget) | be generated at runtime |
+| `chesscoach/puzzles.py` | `Puzzle`/`PuzzleDeck`: scan stored games and lesson progress, dedupe by `sha1(fen|played_uci)[:12]`, SRS fields/scheduling (`reps`, `due`, `last`, `lapses`, `is_due`, `next`, `stats`), single-ply `puzzle_from_ply`, atomic `puzzles.json` (cap 500) | speak, run the engine at import time, or write outside `COACH_DATA_DIR` |
+| `chesscoach/static/tts/` | pre-rendered coach clips + `manifest.json` v2 (flat `{intent, file, text}` list, `lang`, voice, budget; 223 clips / 134 intents); 1.3.0 ships Czech only | be generated at runtime or shipped as another language without matching `lang` and clips |
 | `chesscoach/static/avatars/` | three portraits + 96 px thumbnails, served via `/api/avatars` | be hard-coded in JS or replaced with a photo of a real person |
 | `chesscoach/review.py` | classification, accuracy, whole-game analysis, eval curve, PGN headers, optional profile/model glue | do HTTP or hold game state |
 | `chesscoach/i18n.py` | every user-facing string in cs/en + plurals; raises on a missing key | translate ids, SAN or JSON keys |
 | `chesscoach/coach.py` | terminal client (`play`, `review`, `import`, `games`), `--lang` | duplicate grading logic |
 | `chesscoach/importer.py` | read-only bot journals/stored games → record; writes only under `COACH_DATA_DIR/imports` | write into the bot's directories |
-| `chesscoach/storage.py` | atomic JSON stores: finished games (`JsonStore`) and resumable web games (`WebGameStore`, `web/<gid>.json`) | assume a schema beyond `save/get/list/delete` |
+| `chesscoach/storage.py` | atomic JSON stores: finished games (`JsonStore`), resumable web games (`WebGameStore`, `web/<gid>.json`) and `LessonProgress` (`lessons.json`, `mark_task`/`task_state`/`due_tasks`); owns `INTERVALS_DAYS` | assume a schema beyond `save/get/list/delete` |
 | `chesscoach/static/index.html`, `style.css` | markup, `data-i18n` bindings, PWA manifest, visual contract | compute positions |
-| `chesscoach/static/app.js` | polling, rendering, input, review UI, language selector, hash resume, token dialog | decide legality or clock truth |
-| `chesscoach/static/motion.js` | pure animation/geometry/sound helpers (Node-testable) | touch the DOM beyond the passed elements |
-| `chesscoach/static/sw.js` | app-shell cache; never caches `/api/*` | cache game data |
+| `chesscoach/static/app.js` | polling, rendering, input, review UI, language selector, hash resume, token dialog; voice runtime (priority preemption/queue, variant avoid via `lastClip`, manifest-lang guard, bubble text from clip `text`, SFX ducking via `sfxGain`, `speakReviewSummary` once per game); progress panel (`loadProgress`/`renderProgress`), due badges, `practiceFromReview`; language-change handler stops speech and hides the bubble | decide legality or clock truth |
+| `chesscoach/static/motion.js` | pure animation/geometry/sound helpers (Node-testable): verdict→intent map, `reviewIntent` (good/mixed/bad bands), `pickVariant` (no immediate repeat), `intentPriority`, `sfxGain`, `manifestMatchesLang`, speech cadence | touch the DOM beyond the passed elements |
+| `chesscoach/static/sw.js` | app-shell cache plus `coach-tts-v1` cache-first runtime cache for `/tts/` (manifest + clips); version `coach-1.3.0`; never intercepts or caches `/api/*` | cache game data |
 | `tests/` | pytest suite, motion suite, `e2e_api.py`, shared fake engine/clock | reach the network |
 | `tools/gen_tts.py` | build-time TTS generator (`edge-tts` + ffmpeg), budget checks, atomic manifest | ship at runtime or import from the package |
-| `docs/` | tutorial (cs/en), this handoff | drift from the actual UI labels |
+| `docs/` | tutorial (cs/en), this handoff, LAN HTTPS options (`HTTPS.md`) | drift from the actual UI labels |
 
 ## Tests and what each gate proves
 
 ```bash
-python3 -m pytest                    # 340 tests, stdlib + fake engine, no Stockfish needed
+python3 -m pytest                    # 373 tests, stdlib + fake engine, no Stockfish needed
 ruff check chesscoach tests tools    # E,F,W,I,UP,B,SIM at line length 100
 mypy chesscoach                      # py311, ignore_missing_imports, no strict mode
 pre-commit run --all-files           # ruff + ruff-format + node --check
@@ -123,7 +166,22 @@ python3 tests/e2e_api.py             # real server + real Stockfish, both colour
   puzzle API (generated from a stored game, deduped by id, solved over HTTP), the
   manifest v2 budget (150–320 clips, ≤ 40 kB each, ≤ 2.5 MB total, every clip has
   `text`), the three avatar files and the frontend motion contracts for the
-  bubble and cadence.
+  bubble and cadence. Since 1.2.2 it also covers the voice correctness layer
+  (distinct brilliant/great/miss intents, hanging-warning gating, variant
+  non-repeat, intent priority and SFX ducking, `manifestMatchesLang`, the
+  language guard and `stopSpeech` wiring in `app.js`) and the offline release
+  (version `1.2.2`, `coach-tts-v1` `/tts/` cache-first branch, `./tts/manifest.json`
+  precache, `/api/*` bypass). Since 1.3.0 `tests/test_srs.py` covers
+  `INTERVALS_DAYS`, legacy `from_dict` defaults, `record`/`attempt` scheduling
+  and the 4-rep cap, lapses, `next` due filtering/sorting, `stats`, merge
+  preserving progress, `puzzle_from_ply` (stored best move and engine fallback),
+  `LessonProgress.mark_task`/`due_tasks`, the new i18n keys in both catalogs
+  and the `/api/progress` + `/api/puzzles/practice` HTTP paths (including 400
+  and 403 cases); `tests/test_progress_ui.py` pins the progress button/panel,
+  `loadProgress`/`renderProgress`, due badges, `practiceFromReview`,
+  `.worst-practice`/`.progress-row` styles and the `coach-1.3.0` SW version;
+  `tests/test_voice_release.py` pins the 1.3.0 release and TTS asset tests pin
+  the 22.05 kHz / 24 kbps contract (90 % of clips at ≥ 24 kbps).
 - `ruff` + `mypy` prove style, import order and the Python type surface; they are
   a CI job of their own, so a type error cannot ride along with a green test run.
 - `lsp-diag` proves the Python type surface still matches (TypedDict catalogs,
@@ -156,15 +214,16 @@ python3 tests/e2e_api.py             # real server + real Stockfish, both colour
 
 ## Open work and the seams left for it
 
-- **Spaced repetition** — the 24-lesson course is fixed data and the puzzle deck
-  now carries the player's own blunders plus every unsolved or wrong lesson
-  task, but there is no scheduling yet: no due dates, no interval after a
-  correct solve, no "review tomorrow" queue. `Puzzle.attempts`, `Puzzle.solved`
-  and the per-task `LessonProgress` are the seams to build it on.
+- **Practice beyond the 1/3/7/21 ladder** — puzzles and lesson tasks are now
+  scheduled and due-first; there is still no free-form drill builder, no
+  per-verdict interval tuning and no deck export/import. The seams are
+  `INTERVALS_DAYS`, `PuzzleDeck.stats` and `puzzle_from_ply`.
 - **Native wrapper** — the PWA works, but a Capacitor/WebView build that points
   at a LAN server still needs packaging work (icon, splash, token storage).
 - **HTTPS** — plain HTTP is fine on loopback and playable on LAN; service
-  worker installation needs HTTPS. A reverse proxy is the intended path.
+  worker installation needs HTTPS. `docs/HTTPS.md` documents the LAN options
+  (Caddy internal CA, mkcert, nginx + certbot with public DNS, tunnels); the
+  proxy itself is still a manual setup step.
 - **One engine lock** — a long review serialises with the next bot move. A
   second engine process per game is possible but costs RAM.
 - **Visual QA** — still manual; no browser automation is allowed, so check the
@@ -204,8 +263,10 @@ engine error, language and the review block. `Game.from_record()` replays legal
 `uci` values, restores clocks from "now" (downtime is not charged), restarts the
 bot if it is its turn, and re-attaches the review report when present. Lesson
 progress is a separate store (`lessons.json`, via `atomic_write_json`), not part
-of the game record; the puzzle deck is another (`puzzles.json`, same writer, one
-`Puzzle` per id). The coach settings (`voice`, `voice_volume`, `speech_mode`,
+of the game record; a task row holds `solved`, `wrong`, `updated`, `reps`,
+`due` and `last`. The puzzle deck is another (`puzzles.json`, same writer, one
+`Puzzle` per id, holding `attempts`, `solved`, `reps`, `due`, `last` and
+`lapses`). The coach settings (`voice`, `voice_volume`, `speech_mode`,
 `avatar`, `bubble`, `puzzle_hint`) live in the server's `SETTINGS` dict and are
 not part of a game record either. Keep `tests/test_production.py` green when
 touching that shape.

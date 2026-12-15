@@ -1,5 +1,6 @@
 /* Chess Coach service worker: offline app shell, never caches game state. */
-const VERSION = 'coach-1.2.1';
+const VERSION = 'coach-1.3.0';
+const TTS_CACHE = 'coach-tts-v1';
 const SHELL = [
   './',
   './index.html',
@@ -7,6 +8,7 @@ const SHELL = [
   './motion.js',
   './app.js',
   './manifest.webmanifest',
+  './tts/manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './vendor/chesscom/boards/brown.png',
@@ -25,7 +27,9 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(
-        keys.filter((key) => key !== VERSION).map((key) => caches.delete(key))
+        keys
+          .filter((key) => key.startsWith('coach-') && key !== VERSION && key !== TTS_CACHE)
+          .map((key) => caches.delete(key))
       ))
       .then(() => self.clients.claim())
   );
@@ -37,6 +41,21 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return; // live data must stay fresh
+
+  if (url.pathname.includes('/tts/')) {
+    event.respondWith(
+      caches.open(TTS_CACHE).then((cache) =>
+        cache.match(request).then((cached) => {
+          if (cached) return cached;
+          return fetch(request).then((response) => {
+            if (response.ok) cache.put(request, response.clone());
+            return response;
+          });
+        })
+      )
+    );
+    return;
+  }
 
   if (request.mode === 'navigate') {
     event.respondWith(

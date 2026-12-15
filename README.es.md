@@ -2,7 +2,9 @@
 
 [English](README.md) · [Čeština](README.cs.md) · [Deutsch](README.de.md) · **Español**
 
-> La documentación canónica de 1.2.0 es [README.md](README.md); esta traducción describe la instalación y el uso.
+> La documentación canónica de 1.3.0 es [README.md](README.md); esta traducción describe la instalación y el uso.
+>
+> Desde 1.2.2 el service worker guarda en caché los clips TTS (`tts/`, nunca `/api/*`) para el uso offline de la PWA; la interfaz en inglés suprime el paquete de voz checo (voz y bocadillo) hasta que exista un paquete de clips en inglés.
 
 Tablero de ajedrez local, entrenador y revisión posterior al estilo de
 chess.com, con Stockfish detrás. Todo se ejecuta en `127.0.0.1`: sin cuenta, sin

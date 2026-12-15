@@ -24,6 +24,7 @@
     <button type="button" class="mode-btn" data-section="lessons" data-i18n="training">Trénink</button>
     <button type="button" class="mode-btn" data-section="puzzles" data-i18n="puzzles">Moje puzzle</button>
     <button type="button" class="mode-btn" data-section="practice" data-i18n="practice">Practice</button>
+    <button type="button" class="mode-btn" data-section="progress" data-i18n="progress">Pokrok</button>
   </nav>
   <div class="who" id="who" data-i18n="local_stockfish">lokální · Stockfish</div>
   <div class="spacer"></div>
@@ -134,6 +135,20 @@
           <button id="puzzleNextBtn" class="primary small" data-i18n="puzzle_next">Další</button>
           <button id="puzzleDeleteBtn" class="ghost small danger" data-i18n="delete">Smazat</button>
         </div>
+      </div>
+    </section>
+
+    <section class="card progress-card hidden" id="progressPanel">
+      <div class="card-head">
+        <h2 data-i18n="progress">Pokrok</h2>
+        <span class="tag" id="progressDue">0</span>
+      </div>
+      <div id="progressBody" class="progress-body">
+        <div class="progress-row"><span data-i18n="progress_lessons">Lekce</span><b id="progressLessons">0 / 0</b></div>
+        <div class="progress-row"><span data-i18n="progress_puzzles">Puzzle</span><b id="progressPuzzles">0 / 0</b></div>
+        <div class="progress-row"><span data-i18n="progress_learning">Učím se</span><b id="progressLearning">0</b></div>
+        <div class="progress-row"><span data-i18n="progress_completed">Dokončeno</span><b id="progressCompleted">0</b></div>
+        <div class="progress-row"><span data-i18n="puzzles">Moje puzzle</span><b id="progressSources">—</b></div>
       </div>
     </section>
 

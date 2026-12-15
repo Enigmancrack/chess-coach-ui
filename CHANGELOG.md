@@ -1,5 +1,94 @@
 # Changelog
 
+## 1.3.0 — 2026-12-15
+
+Voice polish (P2) plus spaced repetition, a progress dashboard and
+practice-from-blunder (P3).
+
+- **Five spoken variants for every verdict.** `tools/gen_tts.py` now renders
+  five lines for each of the nine verdict intents (`move.brilliant` through
+  `move.blunder`, 45 clips); `MOTION.pickVariant` chooses one and avoids
+  repeating the same clip twice in a row for the same intent.
+- **Spoken end-of-game summary, once per game.** `review.good` (accuracy
+  ≥ 85 %), `review.mixed` (≥ 65 %) and `review.bad` (below), two variants each,
+  are spoken by `MOTION.reviewIntent` / `speakReviewSummary()` the first time
+  the review opens for a game id; re-renders, language changes and re-opening
+  the panel do not repeat it.
+- **Voice pack regenerated at 22.05 kHz / 24 kbps.** The manifest ships 223
+  Czech clips across 134 intents; the generator tries the 22.05 kHz / 24 kbps
+  tier first and falls back to 22.05 kHz / 16 kbps and then 16 kHz / 16 kbps
+  for rare long clips. Total 2,206,468 B, largest clip 22,561 B.
+- **Spaced repetition for puzzles and lesson tasks.** `INTERVALS_DAYS =
+  (1, 3, 7, 21)` (epoch-second timestamps) lives in `chesscoach/storage.py` and
+  is shared by both stores. `Puzzle` gains backward-compatible `reps`, `due`,
+  `last` and `lapses` fields (`from_dict`/`to_dict` default them); a correct
+  answer raises `reps` (capped at 4) and schedules `due = now + interval * 86400`,
+  a wrong answer sets `solved=False`, resets `reps=0`, increments `lapses` and
+  makes the card due immediately. `PuzzleDeck.next(now)` returns the earliest
+  due card sorted by `(due, created, id)`, counts legacy `due=0` cards as due
+  and never returns future-due solved cards; `stats(now)` keeps `total`,
+  `solved`, `due`, `by_source` and adds `learning` and `by_verdict`; `merge` and
+  reads preserve SRS progress when an id already exists.
+  `LessonProgress.mark_task(lesson_id, index, correct, now)` stores `reps`,
+  `due` and `last` next to `solved`/`wrong`/`updated` with the same ladder, and
+  `due_tasks(now)` lists task keys that are unsolved or reached their due time.
+  New `puzzle_from_ply(record, ply, ...)` builds a single-ply practice card from
+  a stored game.
+- **Progress dashboard.** New `GET /api/progress` returns
+  `{lessons: {total, completed, due}, puzzles: <stats>}` (lesson total is the
+  sum of tasks across the course; `due` is `len(due_tasks())`). The UI gains a
+  **Pokrok / Progress** mode (`#progressPanel`) showing lesson completion and
+  due count, puzzle solved/total, due and learning counts, and source counts
+  (`game` / `lesson`).
+- **Practice from a blunder.** `POST /api/puzzles/practice` (origin-checked,
+  token-gated) takes `{gid, ply}`, loads the stored web or imported record,
+  rebuilds that ply with `puzzle_from_ply(record, ply, engine=ENGINE)`, merges
+  the card without losing existing progress and opens it; unknown game is 404
+  and a missing or unusable ply is 400 (`errors.practice_unavailable`). Every
+  worst-moment row in the review gets a **Procvičit / Practice** button that
+  calls this endpoint.
+- **Due-first puzzles and badges.** `GET /api/puzzles/next` uses
+  `PuzzleDeck.next(now)`; with nothing due it returns `{"puzzle": null}` and the
+  UI shows `puzzle_none_due`. Puzzle list rows and detail meta carry due badges
+  (`due_now` / `due_later`), and `POST /api/puzzles/attempt` returns the
+  rescheduled card with `due` and `reps`.
+- **New i18n keys in both catalogs:** `progress`, `progress_lessons`,
+  `progress_puzzles`, `progress_due`, `progress_completed`, `progress_total`,
+  `progress_learning`, `due_now`, `due_later`, `practice_blunder`,
+  `puzzle_none_due` and `errors.practice_unavailable`.
+- **Version bump to 1.3.0.** `chesscoach.__version__` and the service-worker
+  cache key (`coach-1.3.0`); tests 340 → 373, adding `tests/test_srs.py`,
+  `tests/test_progress_ui.py` and the adapted `tests/test_voice_release.py` /
+  TTS asset contracts.
+
+## 1.2.2 — 2026-12-15
+
+- **Distinct verdict clips actually spoken.** `brilliant`, `great` and `miss`
+  now map to their own manifest intents (`move.brilliant`, `move.great`,
+  `move.miss`) instead of collapsing into `best` / `best` / `mistake`;
+  `TTS_INTENTS` grows from 17 to 20, so the six previously dead clips play.
+- **No more "visí ti figura" after a brilliant sacrifice.** `warn.hanging`
+  fires only for bad verdicts (inaccuracy, mistake, miss, blunder) or when no
+  verdict is supplied, never after brilliant/great/best/good/book.
+- **No immediate variant repeat.** `MOTION.pickVariant` avoids replaying the
+  same clip twice in a row when an intent has multiple variants.
+- **Speech priority queue and bubble fix.** Important intents (check, mate,
+  game, lesson, puzzle events) preempt lower-priority speech; generic asides
+  are dropped while a priority-2 clip speaks and throttled to every third
+  player move; a queued aside only replaces an empty or lower-priority pending
+  item; the verdict bubble is no longer overwritten by a secondary aside.
+- **SFX ducking under speech.** Board sounds play at gain 0.25 while a voice
+  clip is speaking (0.7 otherwise) instead of a fixed 0.7.
+- **Language guard for the Czech-only voice.** In the English UI the Czech
+  voice pack is suppressed (no audio, no bubble) until a localised English
+  clip pack exists; switching `lang` stops any playing clip and hides the
+  bubble immediately.
+- **Offline PWA voice clips.** The service worker precaches
+  `./tts/manifest.json` and caches `/tts/` responses (manifest and MP3s) in a
+  separate `coach-tts-v1` cache with cache-first lookup, while `/api/*` is
+  still never intercepted or cached; cache version is `coach-1.2.2`.
+- **Version bump to 1.2.2.**
+
 ## 1.2.1 — 2026-12-13
 
 - **Fix: the coach-voice selector could silently pick the wrong mode.**

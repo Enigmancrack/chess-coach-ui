@@ -160,7 +160,7 @@ APP_LEARNING = [
     ("next lesson", "nextLesson"),
     ("tts manifest", "tts/manifest.json"),
     ("tts throttle", "MOTION.shouldSpeak"),
-    ("tts clip pick", "MOTION.pickClip"),
+    ("tts variant pick", "MOTION.pickVariant"),
     ("tts intent", "MOTION.ttsIntent"),
     ("voice gate", "function voiceReady()"),
     ("elo chips", "dataset.elo"),
@@ -180,7 +180,7 @@ APP_LEARNING = [
     ("reduced motion", "MOTION.reducedMotion()"),
     # 1.2.0 — coach avatar, comic bubble, manifest v2, speech cadence
     ("v2 manifest normalisation", "MOTION.normaliseClips"),
-    ("bubble text lookup", "MOTION.pickText"),
+    ("bubble text from variant", "variant.text"),
     ("bubble six seconds", "BUBBLE_HIDE_MS = 6000"),
     ("bubble auto hide", "function armBubbleHide("),
     ("avatar mouth table", "AVATAR_MOUTH"),
@@ -222,6 +222,11 @@ APP_LEARNING = [
     ("mute remembers cadence", "speechBeforeMute"),
     ("client voice default", "voice: true, volume: 0.8"),
     ("chips render from settings", "const on = S.settings.speechMode === mode"),
+    # P2 review summary voice
+    ("review summary intent", "MOTION.reviewIntent("),
+    ("review once per game set", "S.tts.reviewSpoken"),
+    ("review summary helper", "function speakReviewSummary("),
+    ("review summary on enter", "speakReviewSummary(S.review);"),
 ]
 
 APP_PUZZLE = [
@@ -380,12 +385,16 @@ def test_tts_intents_are_covered_by_the_manifest():
     unowned = data["owners"]
     assert unowned == [], f"manifest intents with no owner: {unowned}"
     assert data["tips"] >= 20
-    # the 17 base move intents stay a deliberate subset of the real contract
-    assert len(data["base"]) == 17
+    # the 23 base intents stay a deliberate subset of the real contract
+    assert len(data["base"]) == 23
     assert set(data["base"]).issubset(intents)
+    # review summary clips ship for the frontend review voice
+    for intent in ("review.good", "review.mixed", "review.bad"):
+        assert intent in intents, f"manifest missing {intent}"
     # every clause of the commentary surface is actually shipped
     families = {intent.split(".")[0] for intent in intents}
-    for family in ("move", "capture", "tip", "praise", "warn", "game", "lesson", "puzzle"):
+    for family in ("move", "capture", "tip", "praise", "warn", "game", "lesson",
+                   "puzzle", "review"):
         assert family in families, f"manifest lost the {family}.* family"
     # every shipped clip carries the comic-bubble text the UI renders
     assert all(str(clip.get("text") or "").strip() for clip in clips)
@@ -492,6 +501,33 @@ def test_speech_chips_start_unselected_until_settings_render():
     assert 'class="chip on"' not in chips, "no chip may be pre-marked before render"
     app = (STATIC / "app.js").read_text(encoding="utf-8")
     assert "const on = S.settings.speechMode === mode" in app
+
+
+def test_voice_language_guard_priority_and_ducking_are_wired_in_app_js():
+    app = (STATIC / "app.js").read_text(encoding="utf-8")
+    # variant pick with the per-intent lastClip anti-repeat memory
+    assert "S.tts.lastClip[intent]" in app
+    assert "MOTION.pickVariant(" in app
+    # manifest language stored and checked against the UI language
+    assert "S.tts.lang = typeof data.lang === 'string' ? data.lang : ''" in app
+    assert "MOTION.manifestMatchesLang(S.tts.lang, S.lang)" in app
+    assert app.count("MOTION.manifestMatchesLang(S.tts.lang, S.lang)") >= 2
+    # language change stops speech and hides a showing bubble
+    handler = app[app.index("function applySettingsPayload(data)"):]
+    handler = handler[:handler.index("function sendSettings")]
+    assert "oldLang !== S.lang" in handler
+    assert "stopSpeech();" in handler
+    assert "hideBubble(true)" in handler
+    # priority preemption + pending {intent, priority}
+    assert "MOTION.intentPriority(intent)" in app
+    assert "S.tts.currentPriority" in app
+    assert "S.tts.pending = { intent, priority: p }" in app
+    assert "speak(next.intent)" in app
+    # SFX ducking under speech
+    assert "MOTION.sfxGain(Boolean(S.tts.playing))" in app
+    # speak returns boolean for bubble-overwrite logic
+    assert "const showed = primary ? speak(primary) : false;" in app
+    assert "(primary === null || (showed && S.tts.playing))" in app
 
 
 def test_mouth_box_lookup_and_fallback():

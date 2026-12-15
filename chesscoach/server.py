@@ -478,6 +478,21 @@ def lessons_payload(lang: str) -> dict[str, Any]:
     }
 
 
+def progress_payload() -> dict[str, Any]:
+    """``GET /api/progress``: lesson task counters + puzzle deck stats."""
+    done = LESSON_PROGRESS.completed()
+    known = {lesson.id for lesson in lesson_data.LESSONS}
+    total_tasks = sum(len(lesson_data.tasks(lesson)) for lesson in lesson_data.LESSONS)
+    return {
+        "lessons": {
+            "total": total_tasks,
+            "completed": len(done & known),
+            "due": len(LESSON_PROGRESS.due_tasks()),
+        },
+        "puzzles": PUZZLES.stats(),
+    }
+
+
 def lesson_detail(lesson: lesson_data.Lesson, lang: str) -> dict[str, Any]:
     return {
         "id": lesson.id,
@@ -765,6 +780,9 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/lessons":
             self._json(lessons_payload(self._lang()))
             return
+        if path == "/api/progress":
+            self._json(progress_payload())
+            return
         if path.startswith("/api/lessons/"):
             lesson_id = path.split("/api/lessons/", 1)[1].strip("/")
             lesson = lesson_data.get(lesson_id)
@@ -791,7 +809,7 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(puzzle_deck(self._lang()))
             return
         if path == "/api/puzzles/next":
-            card = PUZZLES.next()
+            card = PUZZLES.next(time.time())
             if card is None:
                 self._json({"puzzle": None})
                 return
@@ -918,6 +936,53 @@ class Handler(SimpleHTTPRequestHandler):
             except ValueError as exc:
                 self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
             return
+        if path == "/api/puzzles/practice":
+            lang = body_lang(body)
+            gid = str(body.get("gid") or "").strip()
+            ply_raw = body.get("ply")
+            ply: int | None = None
+            if isinstance(ply_raw, int) and not isinstance(ply_raw, bool):
+                ply = ply_raw
+            elif isinstance(ply_raw, str) and ply_raw.strip().lstrip("-").isdigit():
+                ply = int(ply_raw.strip())
+            if not gid:
+                self._json(
+                    {"error": i18n.t("errors.unknown_game", lang)}, HTTPStatus.NOT_FOUND
+                )
+                return
+            record = WEB_STORE.get(gid)
+            if record is None:
+                record = importer.get(gid)
+            if record is None:
+                self._json(
+                    {"error": i18n.t("errors.unknown_game", lang)}, HTTPStatus.NOT_FOUND
+                )
+                return
+            if ply is None:
+                self._json(
+                    {"error": i18n.t("errors.practice_unavailable", lang)},
+                    HTTPStatus.BAD_REQUEST,
+                )
+                return
+            card = puzzle_data.puzzle_from_ply(record, ply, engine=ENGINE)
+            if card is None:
+                self._json(
+                    {"error": i18n.t("errors.practice_unavailable", lang)},
+                    HTTPStatus.BAD_REQUEST,
+                )
+                return
+            PUZZLES.merge([card])
+            try:
+                out = start_puzzle(card.id, lang)
+            except LookupError:
+                self._json(
+                    {"error": i18n.t("errors.practice_unavailable", lang)},
+                    HTTPStatus.NOT_FOUND,
+                )
+                return
+            out["puzzle_id"] = card.id
+            self._json(out)
+            return
         if path == "/api/puzzles/scan":
             try:
                 self._json(
@@ -977,6 +1042,8 @@ class Handler(SimpleHTTPRequestHandler):
                     "played_san": result.get("played_san"),
                     "text": text,
                     "puzzle": puzzle_data.puzzle_card(parsed or card, lang),
+                    "due": card.due,
+                    "reps": card.reps,
                 }
             )
             return

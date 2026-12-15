@@ -50,6 +50,7 @@ class ErrorText(TypedDict):
     avatar_invalid: str
     speech_mode_invalid: str
     scan_failed: str
+    practice_unavailable: str
 
 
 class CategoryText(TypedDict):
@@ -340,6 +341,17 @@ class UiText(TypedDict):
     puzzle_scan: str
     puzzle_attempts: str
     puzzle_solved: str
+    progress: str
+    progress_lessons: str
+    progress_puzzles: str
+    progress_due: str
+    progress_completed: str
+    progress_total: str
+    progress_learning: str
+    due_now: str
+    due_later: str
+    practice_blunder: str
+    puzzle_none_due: str
 
 
 class Catalog(TypedDict):
@@ -795,6 +807,7 @@ STRINGS["cs"] = cast(
             "avatar_invalid": "neplatný avatar",
             "speech_mode_invalid": "neznámý režim řeči",
             "scan_failed": "prohledání partií selhalo",
+            "practice_unavailable": "tuto pozici nelze procvičit",
             "unauthorized": "chybí přístupový token",
             "forbidden": "zamítnuto",
             "unsupported_media": "čekám JSON",
@@ -1073,6 +1086,17 @@ STRINGS["cs"] = cast(
             "puzzle_scan": "Prohledat moje partie",
             "puzzle_attempts": "pokusů",
             "puzzle_solved": "Vyřešeno",
+            "progress": "Pokrok",
+            "progress_lessons": "Lekce",
+            "progress_puzzles": "Puzzle",
+            "progress_due": "K opakování",
+            "progress_completed": "Dokončeno",
+            "progress_total": "Celkem",
+            "progress_learning": "Učím se",
+            "due_now": "K opakování",
+            "due_later": "Naplánováno",
+            "practice_blunder": "Procvičit",
+            "puzzle_none_due": "Žádné puzzle k opakování.",
         },
         "server": {
             "start": "chess-coach-ui na http://{host}:{port}  (engine {engine})",
@@ -1119,6 +1143,7 @@ STRINGS["en"] = cast(
             "avatar_invalid": "invalid avatar",
             "speech_mode_invalid": "unknown speech mode",
             "scan_failed": "scanning the stored games failed",
+            "practice_unavailable": "this position cannot be practiced",
             "unauthorized": "a token is required",
             "forbidden": "forbidden",
             "unsupported_media": "expected JSON",
@@ -1396,6 +1421,17 @@ STRINGS["en"] = cast(
             "puzzle_scan": "Scan my games",
             "puzzle_attempts": "attempts",
             "puzzle_solved": "Solved",
+            "progress": "Progress",
+            "progress_lessons": "Lessons",
+            "progress_puzzles": "Puzzles",
+            "progress_due": "Due for review",
+            "progress_completed": "Completed",
+            "progress_total": "Total",
+            "progress_learning": "Learning",
+            "due_now": "Due now",
+            "due_later": "Scheduled",
+            "practice_blunder": "Practice",
+            "puzzle_none_due": "No puzzles due right now.",
         },
         "server": {
             "start": "chess-coach-ui on http://{host}:{port}  (engine {engine})",

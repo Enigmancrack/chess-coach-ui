@@ -222,7 +222,9 @@ def test_stats_and_next(tmp_path: Path) -> None:
         "total": 2,
         "solved": 1,
         "due": 1,
+        "learning": 0,
         "by_source": {"game": 2, "lesson": 0},
+        "by_verdict": {"mistake": 2},
     }
     nxt = deck.next()
     assert nxt is not None and nxt.id == "new"

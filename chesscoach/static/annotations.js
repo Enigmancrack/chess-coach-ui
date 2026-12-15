@@ -203,9 +203,15 @@
         if (!isSquare(from) || !isSquare(to) || from === to || !COLORS[color]) return false;
         const key = keyOf(from, to);
         if (arrows.has(key)) { arrows.delete(key); return false; }
-        const bend = corner && Number.isFinite(corner.x) && Number.isFinite(corner.y)
-          ? { x: corner.x, y: corner.y }
-          : null;
+        let bend = null;
+        if (corner && Number.isFinite(corner.x) && Number.isFinite(corner.y)) {
+          const candidate = { x: corner.x, y: corner.y };
+          // Drop a corner that would make bentArrowPath return null (too close
+          // to an endpoint): renderArrows then falls back to straight/knight.
+          if (bentArrowPath(squareCentre(from, 'white'), squareCentre(to, 'white'), candidate)) {
+            bend = candidate;
+          }
+        }
         arrows.set(key, { from, to, color, corner: bend });
         return true;
       },
@@ -335,8 +341,28 @@
       renderArrows();
     }
 
+    function releaseCapture(current) {
+      if (!current || !current.captureEl
+        || typeof current.captureEl.releasePointerCapture !== 'function'
+        || current.pointerId === undefined || current.pointerId === null) return;
+      try { current.captureEl.releasePointerCapture(current.pointerId); } catch (error) { /* ignore */ }
+    }
+
+    function cancelDrag() {
+      if (!drag) return false;
+      const current = drag;
+      drag = null;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      releaseCapture(current);
+      state.clearPreview();
+      return true;
+    }
+
     function clear() {
-      if (state.isEmpty()) return;
+      const hadDrag = cancelDrag();
+      if (state.isEmpty() && !hadDrag) return;
       state.clear();
       render();
     }
@@ -351,7 +377,10 @@
 
     function startDrag(square, event) {
       if (!isSquare(square)) return;
+      if (drag) cancelDrag();
       const color = colorFor(modsOf(event));
+      const captureEl = event.target && typeof event.target.setPointerCapture === 'function'
+        ? event.target : null;
       drag = {
         from: square,
         color,
@@ -359,8 +388,13 @@
         startY: event.clientY,
         moved: false,
         points: [],
-        startCanonical: squareCentre(square, 'white')
+        startCanonical: squareCentre(square, 'white'),
+        pointerId: event.pointerId,
+        captureEl
       };
+      if (captureEl && event.pointerId !== undefined && event.pointerId !== null) {
+        try { captureEl.setPointerCapture(event.pointerId); } catch (error) { drag.captureEl = null; }
+      }
       event.preventDefault();
       event.stopPropagation();
       window.addEventListener('pointermove', onMove);
@@ -370,6 +404,9 @@
 
     function onMove(event) {
       if (!drag) return;
+      // A lost pointerup (release outside the window / OS gesture) leaves the
+      // drag armed; the browser reports buttons===0 on the next move.
+      if (event.buttons === 0) { finishDrag(event, true); return; }
       const rect = wrap.getBoundingClientRect();
       const dist = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
       if (!drag.moved && dist < MIN_DRAG_PX) return;
@@ -400,11 +437,7 @@
     function finishDrag(event, cancelled) {
       if (!drag) return;
       const current = drag;
-      drag = null;
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onCancel);
-      state.clearPreview();
+      cancelDrag();
       if (cancelled) { render(); return; }
       const rect = wrap.getBoundingClientRect();
       const orientation = getOrientation();
@@ -428,6 +461,7 @@
 
     function onUp(event) { finishDrag(event, false); }
     function onCancel(event) { finishDrag(event, true); }
+    function onBlur() { finishDrag(null, true); }
 
     function onPointerDown(event) {
       if (event.button === 2) {
@@ -446,14 +480,17 @@
     // move-selection listener; left clicks still bubble to the game.
     squaresHost.addEventListener('pointerdown', onPointerDown, true);
     wrap.addEventListener('contextmenu', onContextMenu);
+    window.addEventListener('blur', onBlur);
 
     return {
       state,
       render,
       clear,
       destroy() {
+        cancelDrag();
         squaresHost.removeEventListener('pointerdown', onPointerDown, true);
         wrap.removeEventListener('contextmenu', onContextMenu);
+        window.removeEventListener('blur', onBlur);
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
         window.removeEventListener('pointercancel', onCancel);

@@ -1,7 +1,8 @@
 """Board annotations (1.5.0): modular chess.com-style right-click marks.
 
 Static wiring checks plus the pure node unit tests in tests/annotations.test.js
-(no browser). Game logic stays in app.js; annotation state lives only in
+and the fake-DOM integration tests in tests/annotations.dom.test.js (no
+browser). Game logic stays in app.js; annotation state lives only in
 annotations.js.
 """
 
@@ -83,8 +84,12 @@ def test_annotations_use_square_coordinates_and_pointer_events_none():
 
 def test_moves_clear_annotations_but_do_not_touch_game_state():
     app = _read("app.js")
-    assert "const movePlayed = Boolean(sameGame && prev" in app
-    assert "if (movePlayed && annotations) annotations.clear();" in app
+    assert "const fenChanged = !sameGame || !prev || prev.fen !== st.fen;" in app
+    assert "if (fenChanged && annotations) annotations.clear();" in app
+    send_move = app.split("async function sendMove(uci) {", 1)[1].split("\n}", 1)[0]
+    assert "if (annotations) annotations.clear();" in send_move
+    optimistic = app.split("function optimisticMove(uci) {", 1)[1].split("\n}", 1)[0]
+    assert "if (annotations) annotations.clear();" in optimistic
     # annotations stay out of the game/engine state machine
     state_block = app.split("const S = {", 1)[1].split("};", 1)[0]
     assert "marks" not in state_block
@@ -109,3 +114,18 @@ def test_annotations_pure_node_tests_pass():
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "annotations:" in proc.stdout
+
+
+def test_annotations_dom_node_tests_pass():
+    node = shutil.which("node")
+    if not node:
+        return
+    proc = subprocess.run(
+        [node, "tests/annotations.dom.test.js"],
+        cwd=str(REPO),
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "annotations-dom:" in proc.stdout

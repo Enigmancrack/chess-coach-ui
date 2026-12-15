@@ -1868,10 +1868,8 @@ function applyState(st) {
   }
   const prev = S.st;
   const sameGame = prev && prev.gid === st.gid;
-  const movePlayed = Boolean(sameGame && prev && Array.isArray(prev.moves)
-    && Array.isArray(st.moves) && st.moves.length > prev.moves.length);
-  if (movePlayed && annotations) annotations.clear();
   const fenChanged = !sameGame || !prev || prev.fen !== st.fen;
+  if (fenChanged && annotations) annotations.clear();
   const forceRender = Boolean(S.forceRender);
   S.forceRender = false;
   S.st = st;
@@ -2607,6 +2605,7 @@ function onPromoClick(event) {
 
 function optimisticMove(uci) {
   if (!S.st) return;
+  if (annotations) annotations.clear();
   const from = uci.slice(0, 2);
   const to = uci.slice(2, 4);
   const promo = uci.slice(4, 5);
@@ -2659,6 +2658,7 @@ function optimisticMove(uci) {
 
 async function sendMove(uci) {
   if (!S.gid || S.busy) return;
+  if (annotations) annotations.clear();
   S.busy = true;
   closePromo();
   clearSelection();

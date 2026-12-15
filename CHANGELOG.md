@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.7.1 — 2026-12-15
+
+- **Annotation drag can no longer get stuck.** Pointer capture plus a
+  `buttons === 0` check, a `blur` cancel and drag cancellation inside `clear()`
+  drop the ghost dashed preview when `pointerup` is lost (release outside the
+  window or OS gesture); invalid stored arrow corners fall back to straight or
+  knight geometry instead of rendering nothing.
+- **Annotations clear on every position change.** `applyState` clears whenever
+  the game or FEN changes (moves, takeback, lesson/puzzle task swaps, another
+  tab), and `sendMove`/`optimisticMove` clear immediately on the player's own
+  move (lessons included) instead of waiting for the server round-trip.
+- **Service-worker cache bumped to `coach-1.7.1`** so the fixed shell replaces
+  the stale 1.7.0 cache on the next activate.
+- **Fake-DOM integration tests** (`tests/annotations.dom.test.js`, run from
+  `pytest` via `tests/test_board_marks.py`) drive `mount()` with 64 fake squares
+  and cover square/arrow toggles, dashed live preview, L and knight bent paths,
+  flipped orientation mirroring, left-click clear, `contextmenu` suppression
+  and lost-pointerup cancellation, without any browser. Version bump to 1.7.1.
+
 ## 1.7.0 — 2026-12-15
 
 - **Any freehand L gesture snaps to an L arrow**, not only knight moves.

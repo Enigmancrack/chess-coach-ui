@@ -64,4 +64,4 @@ def test_style_has_progress_and_due_styles():
 
 def test_sw_version_is_1_4_0():
     sw = _read("sw.js")
-    assert "const VERSION = 'coach-1.7.0';" in sw
+    assert "const VERSION = 'coach-1.7.1';" in sw

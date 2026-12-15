@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.6.0 — 2026-12-15
+
+- **Knight arrows are L-shaped.** Right-click drags that land on any of the
+  eight knight squares from the origin render a rounded-elbow L arrow (long leg
+  first, then the short leg into the target) instead of a straight diagonal.
+  Orientation mirrors correctly on a flipped board; other arrows stay straight.
+- **Live preview snaps to the knight L** while the pointer is over a valid
+  knight destination square; the preview remains dashed and updates on every
+  pointer move.
+- Pure helpers `isKnightMove` / `bentArrowPath` exported from `annotations.js`;
+  node tests cover all eight directions and flipped orientation (11/11).
+  Version bump to 1.6.0.
+
 ## 1.5.0 — 2026-12-15
 
 - **Board annotations extracted into a standalone module** (`static/annotations.js`,

@@ -88,6 +88,58 @@
     };
   }
 
+  /** True for any of the eight knight moves (1x2 or 2x1 in square coordinates). */
+  function isKnightMove(from, to) {
+    if (!isSquare(from) || !isSquare(to)) return false;
+    const dx = Math.abs(FILES.indexOf(from[0]) - FILES.indexOf(to[0]));
+    const dy = Math.abs(Number(from[1]) - Number(to[1]));
+    return (dx === 1 && dy === 2) || (dx === 2 && dy === 1);
+  }
+
+  /**
+   * L-shaped arrow path for a knight move: the long leg leaves the origin
+   * square first, turns at a rounded corner, then the short leg lands on the
+   * target. Works for all eight directions because it mirrors with dx/dy.
+   */
+  function bentArrowPath(fromPoint, toPoint) {
+    const dx = toPoint.x - fromPoint.x;
+    const dy = toPoint.y - fromPoint.y;
+    if (Math.hypot(dx, dy) < 0.5) return null;
+    const corner = Math.abs(dx) > Math.abs(dy)
+      ? { x: toPoint.x, y: fromPoint.y }
+      : { x: fromPoint.x, y: toPoint.y };
+    // Shorten the last leg (corner -> target centre) so the head sits on the square.
+    const ldx = toPoint.x - corner.x;
+    const ldy = toPoint.y - corner.y;
+    const llen = Math.hypot(ldx, ldy);
+    if (llen < 0.05) return null;
+    const ux = ldx / llen;
+    const uy = ldy / llen;
+    const endLen = Math.max(0.05, llen - ARROW_CLEARANCE);
+    const end = { x: corner.x + ux * endLen, y: corner.y + uy * endLen };
+    // Rounded elbow: line to just before the corner, quadratic arc around it.
+    const flen = Math.hypot(corner.x - fromPoint.x, corner.y - fromPoint.y);
+    const radius = Math.min(0.22, flen / 2, llen / 2);
+    const finLen = Math.hypot(corner.x - fromPoint.x, corner.y - fromPoint.y) || 1;
+    const fux = (corner.x - fromPoint.x) / finLen;
+    const fuy = (corner.y - fromPoint.y) / finLen;
+    const before = { x: corner.x - fux * radius, y: corner.y - fuy * radius };
+    const after = { x: corner.x + ux * radius, y: corner.y + uy * radius };
+    const fmt = (n) => Number(n.toFixed(4));
+    const d = `M ${fmt(fromPoint.x)} ${fmt(fromPoint.y)} `
+      + `L ${fmt(before.x)} ${fmt(before.y)} `
+      + `Q ${fmt(corner.x)} ${fmt(corner.y)} ${fmt(after.x)} ${fmt(after.y)} `
+      + `L ${fmt(end.x)} ${fmt(end.y)}`;
+    return {
+      d,
+      x1: fromPoint.x,
+      y1: fromPoint.y,
+      x2: end.x,
+      y2: end.y,
+      corner
+    };
+  }
+
   /** Annotation state, independent of the game. */
   function createState() {
     const arrows = new Map();
@@ -159,23 +211,29 @@
       svg.appendChild(defs);
     }
 
-    function addArrowLine(fromPoint, toPoint, colorName, previewStyle) {
+    function addArrowLine(fromPoint, toPoint, colorName, previewStyle, bent) {
       const color = COLORS[colorName] || COLORS[DEFAULT_COLOR];
-      const geo = arrowLine(fromPoint, toPoint);
+      const geo = bent ? bentArrowPath(fromPoint, toPoint) : arrowLine(fromPoint, toPoint);
       if (!geo) return;
-      const line = document.createElementNS(NS, 'line');
-      line.setAttribute('x1', String(geo.x1));
-      line.setAttribute('y1', String(geo.y1));
-      line.setAttribute('x2', String(geo.x2));
-      line.setAttribute('y2', String(geo.y2));
-      line.setAttribute('stroke', color.stroke);
-      line.setAttribute('stroke-width', previewStyle ? '0.12' : '0.14');
-      line.setAttribute('stroke-linecap', 'round');
-      line.setAttribute('stroke-opacity', previewStyle ? '.6' : '.82');
-      if (previewStyle) line.setAttribute('stroke-dasharray', '0.18 0.12');
+      const shape = document.createElementNS(NS, bent ? 'path' : 'line');
+      if (bent) {
+        shape.setAttribute('d', geo.d);
+        shape.setAttribute('fill', 'none');
+        shape.setAttribute('stroke-linejoin', 'round');
+      } else {
+        shape.setAttribute('x1', String(geo.x1));
+        shape.setAttribute('y1', String(geo.y1));
+        shape.setAttribute('x2', String(geo.x2));
+        shape.setAttribute('y2', String(geo.y2));
+      }
+      shape.setAttribute('stroke', color.stroke);
+      shape.setAttribute('stroke-width', previewStyle ? '0.12' : '0.14');
+      shape.setAttribute('stroke-linecap', 'round');
+      shape.setAttribute('stroke-opacity', previewStyle ? '.6' : '.82');
+      if (previewStyle) shape.setAttribute('stroke-dasharray', '0.18 0.12');
       const name = COLORS[colorName] ? colorName : DEFAULT_COLOR;
-      line.setAttribute('marker-end', `url(#ann-${name})`);
-      svg.appendChild(line);
+      shape.setAttribute('marker-end', `url(#ann-${name})`);
+      svg.appendChild(shape);
     }
 
     function renderSquares() {
@@ -201,12 +259,19 @@
           squareCentre(arrow.from, orientation),
           squareCentre(arrow.to, orientation),
           arrow.color,
-          false
+          false,
+          isKnightMove(arrow.from, arrow.to)
         );
       }
       if (state.preview) {
         const from = squareCentre(state.preview.from, orientation);
-        addArrowLine(from, state.preview.point, state.preview.color, true);
+        addArrowLine(
+          from,
+          state.preview.point,
+          state.preview.color,
+          true,
+          Boolean(state.preview.bent)
+        );
       }
     }
 
@@ -252,10 +317,16 @@
       const dist = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
       if (!drag.moved && dist < MIN_DRAG_PX) return;
       drag.moved = true;
+      const orientation = getOrientation();
+      const target = squareAtPoint(event.clientX, event.clientY, rect, orientation);
+      const bend = Boolean(target && isKnightMove(drag.from, target));
       state.setPreview({
         from: drag.from,
         color: drag.color,
-        point: pointFromClient(event.clientX, event.clientY, rect)
+        point: bend
+          ? squareCentre(target, orientation)
+          : pointFromClient(event.clientX, event.clientY, rect),
+        bent: bend
       });
       render();
     }
@@ -326,6 +397,8 @@
     squareAtPoint,
     pointFromClient,
     arrowLine,
+    isKnightMove,
+    bentArrowPath,
     createState,
     mount
   };

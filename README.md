@@ -9,13 +9,13 @@ no network request at runtime. Boards, pieces and sounds are vendored under
 same code also imports games recorded by the Python bot and reviews them from
 the bot's own evaluations, without replaying them through an engine.
 
-Version **1.5.0** — a talking coach avatar (Viktor) with a comic bubble that
+Version **1.6.0** — a talking coach avatar (Viktor) with a comic bubble that
 shows exactly what he says, a configurable speech cadence, a step-by-step
 lesson wizard, a puzzle deck built from your own games and unsolved lessons,
 spaced repetition on a 1/3/7/21-day ladder for puzzles and lesson tasks, a
 progress dashboard and practice straight from a blunder in the review, plus
 three selectable avatars, real ELO presets with adaptive play, and keyboard and
-screen-reader support throughout. 1.5.0 adds chess.com-style right-click board
+screen-reader support throughout. 1.6.0 adds chess.com-style right-click board
 annotations in a standalone module: arrows (live preview while dragging) and
 square highlights, red by default with Shift green, Ctrl blue and Alt yellow,
 cleared by a left-click or a played move.
@@ -34,7 +34,7 @@ cleared by a left-click or a played move.
 | Practice from a blunder | each worst-moment row in the review has a **Procvičit / Practice** button: `POST /api/puzzles/practice` with `{gid, ply}` rebuilds a single-ply card from the stored game with `puzzle_from_ply(record, ply, engine=ENGINE)`, merges it without losing existing progress and opens it in **Moje puzzle** |
 | ELO presets | 800 / 1000 / 1200 / 1500 / 1800 / 2100 or off; `UCI_Elo` at 1320+, a Skill Level 0–4 fallback below that; adaptive mode nudges the rating after each game (win +60, draw +30, loss −40, clamp 800–2100) |
 | Board and input | drag & drop and click–click, capture by clicking the enemy piece, selection switching, Q/R/B/N promotion picker, snap-back with shake on an illegal drop, click-again to deselect, drag ghost and origin ring, touch drag with a 120 ms long-press, `Esc` to cancel; illegal UCI is never sent |
-| Right-click marks | chess.com-style annotations in `annotations.js`: right-click and drag for arrows with a live preview (red default, Shift green, Ctrl blue, Alt yellow; same arrow toggles off; release on start square highlights instead), right-click a square for highlights (red default, Shift green, Ctrl blue, Alt yellow; toggle off with same color), left-click anywhere on the board clears all marks, annotations clear on a played move, browser context menu suppressed, flip/resize aware, marks stay visible alongside review arrows |
+| Right-click marks | chess.com-style annotations in `annotations.js`: right-click and drag for arrows with a live preview (red default, Shift green, Ctrl blue, Alt yellow; knight moves draw a rounded L-shaped arrow; same arrow toggles off; release on start square highlights instead), right-click a square for highlights (red default, Shift green, Ctrl blue, Alt yellow; toggle off with same color), left-click anywhere on the board clears all marks, annotations clear on a played move, browser context menu suppressed, flip/resize aware, marks stay visible alongside review arrows |
 | Keyboard and a11y | arrows move a board cursor, `Enter`/`Space` select and target so a whole game is playable without a mouse; `role="grid"` with a per-square `aria-label`, `aria-live` announcements, focus rings, skip link and `prefers-reduced-motion` |
 | Board state | legal-move dots, capture rings, last move highlighted for both sides, red king in check, 200 ms move animation, no full repaint during a game |
 | Themes | 9 boards, 8 piece sets, 2 sound themes (`default`, `beat`), sounds for move, capture, castle, check, promotion, start/end, ten seconds and illegal move |
@@ -78,7 +78,7 @@ python3 -m venv .venv
 Open `http://127.0.0.1:8770`, check `GET /api/health`:
 
 ```json
-{"ok": true, "version": "1.5.0", "stockfish": "stockfish", "engine_present": true, "auth_required": false}
+{"ok": true, "version": "1.6.0", "stockfish": "stockfish", "engine_present": true, "auth_required": false}
 ```
 
 ### Phone on the same Wi-Fi
@@ -103,7 +103,7 @@ The `android/` directory builds an installable APK that contains Python 3.12,
 same server on `127.0.0.1:8770` and shows it in a WebView — no PC, no Termux and
 no network at runtime.
 
-- Download: GitHub **Releases** (`chess-coach-1.5.0-arm64.apk`), built by the
+- Download: GitHub **Releases** (`chess-coach-1.6.0-arm64.apk`), built by the
   `Android APK` workflow on every `v*` tag.
 - Build locally: JDK 17/21, Android SDK 35 and Gradle 8.9, then
   `./android/build-apk.sh` → `dist/chess-coach-<version>-arm64.apk`.

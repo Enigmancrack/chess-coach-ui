@@ -111,6 +111,49 @@ test('arrowLine computes center-to-center endpoints shortened for the head', () 
   assert.equal(A.arrowLine({ x: 1, y: 1 }, { x: 1, y: 1 }), null);
 });
 
+test('isKnightMove accepts all eight knight moves and rejects others', () => {
+  assert.equal(A.isKnightMove('d4', 'b3'), true);
+  assert.equal(A.isKnightMove('d4', 'b5'), true);
+  assert.equal(A.isKnightMove('d4', 'c2'), true);
+  assert.equal(A.isKnightMove('d4', 'c6'), true);
+  assert.equal(A.isKnightMove('d4', 'e2'), true);
+  assert.equal(A.isKnightMove('d4', 'e6'), true);
+  assert.equal(A.isKnightMove('d4', 'f3'), true);
+  assert.equal(A.isKnightMove('d4', 'f5'), true);
+  assert.equal(A.isKnightMove('d4', 'd5'), false);
+  assert.equal(A.isKnightMove('d4', 'f4'), false);
+  assert.equal(A.isKnightMove('d4', 'e5'), false);
+  assert.equal(A.isKnightMove('d4', 'd4'), false);
+});
+
+test('bentArrowPath makes a rounded L path for a knight move in every direction', () => {
+  const from = A.squareCentre('d4', 'white');
+  const targets = ['b3', 'b5', 'c2', 'c6', 'e2', 'e6', 'f3', 'f5'];
+  const seen = new Set();
+  for (const square of targets) {
+    const to = A.squareCentre(square, 'white');
+    const bent = A.bentArrowPath(from, to);
+    assert.ok(bent, `${square} should bend`);
+    assert.ok(bent.d.startsWith('M '), `${square} path start`);
+    assert.ok(bent.d.includes(' Q '), `${square} rounded elbow`);
+    assert.ok(bent.d.includes(' L '), `${square} has straight legs`);
+    // corner sits on the long leg first: horizontal for 2-file moves, vertical for 2-rank moves
+    const dx = Math.abs(to.x - from.x);
+    const dy = Math.abs(to.y - from.y);
+    if (dx > dy) assert.equal(bent.corner.y, from.y);
+    else assert.equal(bent.corner.x, from.x);
+    // arrow tip stops just short of the target centre
+    const endDist = Math.hypot(to.x - bent.x2, to.y - bent.y2);
+    assert.ok(Math.abs(endDist - 0.12) < 1e-6, `${square} head clearance ${endDist}`);
+    seen.add(bent.d);
+  }
+  assert.equal(seen.size, 8, 'all eight directions have distinct paths');
+  // a knight move on a black-flipped board mirrors the geometry
+  const blackFrom = A.squareCentre('d4', 'black');
+  const blackBent = A.bentArrowPath(blackFrom, A.squareCentre('b3', 'black'));
+  assert.ok(blackBent && blackBent.d.includes(' Q '));
+});
+
 console.log(`annotations: ${passed}/${total} ok`);
 if (process.exitCode) {
   console.error('annotations tests failed');

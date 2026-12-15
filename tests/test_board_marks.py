@@ -24,6 +24,10 @@ def test_annotations_module_is_standalone_and_loaded_before_app():
     assert "ChessAnnotations" in annotations
     assert "createState" in annotations
     assert "mount" in annotations
+    assert "isKnightMove" in annotations
+    assert "bentArrowPath" in annotations
+    assert "isKnightMove(arrow.from, arrow.to)" in annotations
+    assert "bent: bend" in annotations
     assert '<script src="annotations.js"></script>' in index
     assert index.index('src="annotations.js"') < index.index('src="app.js"')
     # app.js only consumes the controller; annotation state does not live in S.
@@ -51,7 +55,8 @@ def test_annotations_toggle_square_arrow_live_preview_and_clear():
     assert "toggleArrow(from, to, color)" in source
     assert "if (arrows.has(key)) { arrows.delete(key); return false; }" in source
     assert "state.setPreview(" in source
-    assert "addArrowLine(from, state.preview.point" in source
+    assert "state.preview.point," in source
+    assert "Boolean(state.preview.bent)" in source
     assert "stroke-dasharray" in source
     assert "if (event.button === 0) clear();" in source
     assert "if (event.button === 2)" in source

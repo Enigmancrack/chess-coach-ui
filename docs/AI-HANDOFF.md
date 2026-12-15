@@ -97,7 +97,7 @@ pack ships 223 clips / 134 intents with five variants per verdict and the
 11. **The static gate is part of the definition of done.** `ruff check chesscoach
     tests tools` and `mypy chesscoach` must be clean; `pre-commit` runs ruff,
     ruff-format and `node --check` on the three browser scripts.
-12. **Voice language must match the UI language.** 1.5.0 ships only the Czech
+12. **Voice language must match the UI language.** 1.6.0 ships only the Czech
     clip pack. `MOTION.manifestMatchesLang(manifestLang, uiLang)` returns
     false when both are non-empty and differ; `app.js` then blocks the voice
     and bubble in `voiceReady()`/`speak()`, and a `lang` change in
@@ -139,7 +139,7 @@ pack ships 223 clips / 134 intents with five variants per verdict and the
 | `chesscoach/static/app.js` | polling, rendering, input, review UI, language selector, hash resume, token dialog; right-click board marks (`clearUserMarks`, `toggleMarkSquare`, `setMarkArrow`, `drawUserMarks`, `startMarkDrag`, left-click clears all, `contextmenu` suppressed); voice runtime (priority preemption/queue, variant avoid via `lastClip`, manifest-lang guard, bubble text from clip `text`, SFX ducking via `sfxGain`, `speakReviewSummary` once per game); progress panel (`loadProgress`/`renderProgress`), due badges, `practiceFromReview`; language-change handler stops speech and hides the bubble | decide legality or clock truth |
 | `chesscoach/static/motion.js` | pure animation/geometry/sound helpers (Node-testable): `MARK_COLORS`/`markTone` board-mark palette, verdict→intent map, `reviewIntent` (good/mixed/bad bands), `pickVariant` (no immediate repeat), `intentPriority`, `sfxGain`, `manifestMatchesLang`, speech cadence | touch the DOM beyond the passed elements |
 | `chesscoach/static/annotations.js` | standalone right-click board annotations: COLORS config, square/arrow state, pointer handlers, live preview SVG layer; never touches game/engine state |
-| `chesscoach/static/sw.js` | network-first app-shell cache with offline fallback plus `coach-tts-v1` cache-first runtime cache for `/tts/` (manifest + clips); version `coach-1.5.0`; never intercepts or caches `/api/*` | cache game data |
+| `chesscoach/static/sw.js` | network-first app-shell cache with offline fallback plus `coach-tts-v1` cache-first runtime cache for `/tts/` (manifest + clips); version `coach-1.6.0`; never intercepts or caches `/api/*` | cache game data |
 | `tests/` | pytest suite, motion suite, `e2e_api.py`, shared fake engine/clock | reach the network |
 | `tools/gen_tts.py` | build-time TTS generator (`edge-tts` + ffmpeg), budget checks, atomic manifest | ship at runtime or import from the package |
 | `docs/` | tutorial (cs/en), this handoff, LAN HTTPS options (`HTTPS.md`) | drift from the actual UI labels |
@@ -181,8 +181,8 @@ python3 tests/e2e_api.py             # real server + real Stockfish, both colour
   and 403 cases); `tests/test_progress_ui.py` pins the progress button/panel,
   `loadProgress`/`renderProgress`, due badges, `practiceFromReview`,
   `.worst-practice`/`.progress-row` styles and the `coach-1.3.0` SW version;
-  `tests/test_voice_release.py` pins the 1.5.0 release and TTS asset tests pin
-  the 22.05 kHz / 24 kbps contract (90 % of clips at ≥ 24 kbps). Since 1.5.0
+  `tests/test_voice_release.py` pins the 1.6.0 release and TTS asset tests pin
+  the 22.05 kHz / 24 kbps contract (90 % of clips at ≥ 24 kbps). Since 1.6.0
   `tests/test_board_marks.py` pins the standalone `annotations.js` wiring
   (`ChessAnnotations.mount`, single `COLORS` config, toggle/live preview/clear,
   `#markArrows` pointer-events:none layer, square-coordinate flip math,

@@ -2,7 +2,7 @@
 
 [English](README.md) · **Čeština** · [Deutsch](README.de.md) · [Español](README.es.md)
 
-> Kanonická dokumentace pro 1.4.1 je [README.md](README.md); tento překlad popisuje základní instalaci a ovládání.
+> Kanonická dokumentace pro 1.5.0 je [README.md](README.md); tento překlad popisuje základní instalaci a ovládání.
 
 Lokální šachovnice, trenér a poherní review ve stylu chess.com nad
 Stockfishem. Vše běží na `127.0.0.1`: žádný účet, žádný cloud, žádný síťový
@@ -64,7 +64,7 @@ COACH_STOCKFISH=/cesta/stockfish .venv/bin/python -m chesscoach.server
 Kontroly:
 
 ```bash
-.venv/bin/python -m pytest -q           # 379 testů, fake engine
+.venv/bin/python -m pytest -q           # 381 testů, fake engine
 node --check chesscoach/static/app.js
 node --check chesscoach/static/motion.js
 node --check chesscoach/static/sw.js
@@ -101,7 +101,7 @@ ručně opsaných řetězců a `manifest.json` přepisuje atomicky.
 Service worker (`chesscoach/static/sw.js`) přednačte `./tts/manifest.json` a
 odpovědi pod `/tts/` (manifest i MP3) ukládá do samostatné cache `coach-tts-v1`
 (cache-first, fallback na síť), takže hlas funguje i offline; `/api/*` se nikdy
-nezachytává ani neukládá do cache. Cache shellu je `coach-1.4.1`. Anglické UI
+nezachytává ani neukládá do cache. Cache shellu je `coach-1.5.0`. Anglické UI
 český hlasový balík nepřehrává: `app.js` hlas i bublinu potlačí a při změně
 jazyka okamžitě zastaví běžící klip. Anglické klipy v 1.3.0 neexistují.
 

@@ -1,11 +1,12 @@
 /* Chess Coach service worker: offline app shell, never caches game state. */
-const VERSION = 'coach-1.4.1';
+const VERSION = 'coach-1.5.0';
 const TTS_CACHE = 'coach-tts-v1';
 const SHELL = [
   './',
   './index.html',
   './style.css',
   './motion.js',
+  './annotations.js',
   './app.js',
   './manifest.webmanifest',
   './tts/manifest.json',

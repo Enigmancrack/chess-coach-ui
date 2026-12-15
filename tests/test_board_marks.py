@@ -1,84 +1,105 @@
-"""Static wiring tests for 1.4.0 right-click board marks (no browser)."""
+"""Board annotations (1.5.0): modular chess.com-style right-click marks.
 
+Static wiring checks plus the pure node unit tests in tests/annotations.test.js
+(no browser). Game logic stays in app.js; annotation state lives only in
+annotations.js.
+"""
+
+import shutil
+import subprocess
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-STATIC = ROOT / "chesscoach" / "static"
+STATIC = Path(__file__).resolve().parent.parent / "chesscoach" / "static"
+REPO = Path(__file__).resolve().parent.parent
 
 
-def _read(name):
+def _read(name: str) -> str:
     return (STATIC / name).read_text(encoding="utf-8")
 
 
-def test_index_has_user_arrow_layer():
-    html = _read("index.html")
-    assert 'id="markArrows"' in html
-    assert "user-arrows" in html
-    assert 'class="arrows user-arrows"' in html
+def test_annotations_module_is_standalone_and_loaded_before_app():
+    annotations = _read("annotations.js")
+    index = _read("index.html")
+    app = _read("app.js")
+    assert "ChessAnnotations" in annotations
+    assert "createState" in annotations
+    assert "mount" in annotations
+    assert '<script src="annotations.js"></script>' in index
+    assert index.index('src="annotations.js"') < index.index('src="app.js"')
+    # app.js only consumes the controller; annotation state does not live in S.
+    assert "ChessAnnotations.mount(" in app
+    assert "annotations.render()" in app
+    assert "S.marks" not in app
+    assert "MARK_COLORS" not in app
 
 
-def test_style_has_mark_overlay_and_user_arrows():
+def test_annotations_colors_are_one_config_object_with_required_mapping():
+    source = _read("annotations.js")
+    for name in ("red", "green", "blue", "yellow"):
+        assert f"{name}: Object.freeze" in source
+    # No modifier red; Shift green; Ctrl blue; Alt yellow.
+    assert "return DEFAULT_COLOR;" in source
+    assert "if (mods.ctrl) return 'blue';" in source
+    assert "if (mods.alt) return 'yellow';" in source
+    assert "if (mods.shift) return 'green';" in source
+    assert "DEFAULT_COLOR = 'red'" in source
+
+
+def test_annotations_toggle_square_arrow_live_preview_and_clear():
+    source = _read("annotations.js")
+    assert "toggleSquare(square, color)" in source
+    assert "toggleArrow(from, to, color)" in source
+    assert "if (arrows.has(key)) { arrows.delete(key); return false; }" in source
+    assert "state.setPreview(" in source
+    assert "addArrowLine(from, state.preview.point" in source
+    assert "stroke-dasharray" in source
+    assert "if (event.button === 0) clear();" in source
+    assert "if (event.button === 2)" in source
+    assert "preventDefault()" in source
+    assert "contextmenu" in source
+    assert "to === current.from" in source
+
+
+def test_annotations_use_square_coordinates_and_pointer_events_none():
+    source = _read("annotations.js")
+    assert "squareCentre(arrow.from, orientation)" in source
+    assert "squareCentre(arrow.to, orientation)" in source
+    assert "squareAtPoint(" in source
+    assert "pointFromClient(" in source
     css = _read("style.css")
-    assert ".sq.mark::after" in css
-    assert "--mark-color" in css
-    assert ".user-arrows" in css
-    assert ".arrows {" in css
-    assert css.index(".sq.check::before") < css.index(".sq.mark::after")
+    assert ".arrows {" in css and "pointer-events: none" in css
+    assert "width: 100%; height: 100%" in css
+    assert ".sq.mark::after { background: var(--mark-color); }" in css
+    index = _read("index.html")
+    assert 'id="markArrows"' in index
+    assert 'class="arrows user-arrows"' in index
 
 
-def test_motion_exports_mark_palette_and_tone_helper():
-    src = _read("motion.js")
-    assert "const MARK_COLORS = Object.freeze({" in src
-    assert "function markTone(kind, mods = {})" in src
-    assert "MARK_COLORS," in src
-    assert "markTone," in src
-    for tone, arrow in (
-        ("yellow", "#d9a400"),
-        ("red", "#a52a2a"),
-        ("blue", "#1b4fc4"),
-        ("green", "#15781B"),
-    ):
-        assert f"{tone}: Object.freeze({{ arrow: '{arrow}'" in src
+def test_moves_clear_annotations_but_do_not_touch_game_state():
+    app = _read("app.js")
+    assert "const movePlayed = Boolean(sameGame && prev" in app
+    assert "if (movePlayed && annotations) annotations.clear();" in app
+    # annotations stay out of the game/engine state machine
+    state_block = app.split("const S = {", 1)[1].split("};", 1)[0]
+    assert "marks" not in state_block
 
 
-def test_app_wires_right_click_marks():
-    src = _read("app.js")
-    for symbol in (
-        "function clearUserMarks()",
-        "function toggleMarkSquare(square, tone)",
-        "function setMarkArrow(from, to, tone)",
-        "function ensureMarkArrowDefs()",
-        "function drawUserMarks()",
-        "function startMarkDrag(square, event)",
-        "function modsOf(event)",
-    ):
-        assert symbol in src, symbol
-    assert "markTone('arrow'" in src
-    assert "markTone('square'" in src
-    assert "event.button === 2" in src
-    assert "contextmenu" in src
-    assert "preventDefault()" in src
-    assert "--mark-color" in src
-    assert "markArrows" in src
-    assert "mark-${tone}" in src
-    assert "innerHTML" not in src
+def test_service_worker_shell_precaches_annotations_module():
+    sw = _read("sw.js")
+    assert "'./annotations.js'" in sw
+    assert "'./app.js'" in sw
 
 
-def test_app_clears_marks_on_left_click_and_reset():
-    src = _read("app.js")
-    assert "if (event.button === 0) clearUserMarks();" in src
-    reset = src.split("function resetGameView()", 1)[1].split("async function startGame()", 1)[0]
-    assert "S.marks.arrows.clear();" in reset
-    assert "S.marks.squares.clear();" in reset
-    assert "S.markDrag = null;" in reset
-    assert "$('markArrows').replaceChildren();" in reset
-
-
-def test_app_marks_render_in_highlights():
-    src = _read("app.js")
-    highlights = src.split("function renderHighlights()", 1)[1].split(
-        "/* ── state application", 1
-    )[0]
-    assert "S.marks.squares.get(square)" in highlights
-    assert "classList.toggle('mark', Boolean(markColor))" in highlights
-    assert "drawUserMarks();" in highlights
+def test_annotations_pure_node_tests_pass():
+    node = shutil.which("node")
+    if not node:
+        return
+    proc = subprocess.run(
+        [node, "tests/annotations.test.js"],
+        cwd=str(REPO),
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "annotations:" in proc.stdout

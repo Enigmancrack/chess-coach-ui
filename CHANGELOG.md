@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.5.0 — 2026-12-15
+
+- **Board annotations extracted into a standalone module** (`static/annotations.js`,
+  cached by the service worker and loaded before `app.js`). Game state in
+  `S` no longer carries any annotation fields; `app.js` only mounts the
+  controller and clears it when a move is played. State is a pair of Maps
+  keyed by square names (`annotations.js` own `createState()`), independent of
+  move logic and the engine.
+- **Colors:** one frozen `COLORS` config object with arrow stroke + square fill
+  for red / green / blue / yellow. Modifiers: no modifier **red**, Shift
+  **green**, Ctrl **blue**, Alt **yellow** (both squares and arrows).
+- **Squares:** right-click toggles a semi-transparent highlight (same color
+  again removes it; another color replaces it).
+- **Arrows:** right-click drag draws center-to-center arrow with arrowhead and
+  a **live dashed preview** while dragging (coordinates normalised on an 8x8
+  viewBox, never pixels); repeating the same from→to arrow toggles it off;
+  releasing on the start square creates a square highlight instead.
+- **Clearing:** left-click anywhere on the board clears all annotations; a
+  played move also clears them; `resetGameView` clears on new game.
+- **Rendering:** flip-aware `squareCentre`/`squareAtPoint` (orientation passed
+  by callback), viewBox scaling for resize, own SVG layer with
+  `pointer-events: none`, `contextmenu` preventDefault on the board; piece
+  dragging/moving unaffected.
+- New pure node tests `tests/annotations.test.js` (9) and rewritten static
+  wiring tests `tests/test_board_marks.py`; `motion.js` no longer owns mark
+  colors/helpers. Version bump to 1.5.0.
+
 ## 1.4.1 — 2026-12-15
 
 - **Service-worker shell is network-first.** The app shell (`index.html`,

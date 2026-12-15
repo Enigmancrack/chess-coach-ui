@@ -1,0 +1,332 @@
+/* Board annotations — chess.com-style right-click square highlights and arrows.
+ *
+ * Standalone module: state lives here (separate from game state), coordinates
+ * are square coordinates on an 8x8 viewBox (never pixels), so annotations stay
+ * correct when the board is flipped or resized. The DOM layer only renders
+ * state and translates pointer events; it never touches move logic.
+ *
+ * Usage: const ann = ChessAnnotations.mount({ wrap, squares, svg, getOrientation });
+ *        ann.clear(); ann.render();
+ */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.ChessAnnotations = api;
+})(typeof window !== 'undefined' ? window : globalThis, function () {
+  'use strict';
+
+  const FILES = 'abcdefgh';
+
+  /* One config object for every annotation color (arrow stroke + square fill). */
+  const COLORS = Object.freeze({
+    red: Object.freeze({ stroke: '#b02a2a', fill: 'rgba(190, 38, 38, .55)' }),
+    green: Object.freeze({ stroke: '#15781B', fill: 'rgba(21, 120, 27, .55)' }),
+    blue: Object.freeze({ stroke: '#1b4fc4', fill: 'rgba(30, 79, 196, .55)' }),
+    yellow: Object.freeze({ stroke: '#d9a400', fill: 'rgba(255, 204, 0, .58)' })
+  });
+
+  const DEFAULT_COLOR = 'red';
+  const MIN_DRAG_PX = 3;
+  const ARROW_CLEARANCE = 0.12;
+
+  /** Modifier keys -> color name. No modifier: red; Shift: green; Ctrl: blue; Alt: yellow.
+   *  If several modifiers are held, Ctrl wins over Alt, which wins over Shift. */
+  function colorFor(mods = {}) {
+    if (mods.ctrl) return 'blue';
+    if (mods.alt) return 'yellow';
+    if (mods.shift) return 'green';
+    return DEFAULT_COLOR;
+  }
+
+  function isSquare(square) {
+    return /^[a-h][1-8]$/.test(String(square || ''));
+  }
+
+  /** Visual grid coordinates for a square in an 8x8 viewBox (flip-aware). */
+  function squareCentre(square, orientation) {
+    const file = FILES.indexOf(square[0]);
+    const rank = Number(square[1]) - 1;
+    const fx = orientation === 'black' ? 7 - file : file;
+    const ry = orientation === 'black' ? rank : 7 - rank;
+    return { x: fx + 0.5, y: ry + 0.5 };
+  }
+
+  /** Square under a client point (flip-aware); null when off the board. */
+  function squareAtPoint(clientX, clientY, rect, orientation) {
+    if (!rect || !rect.width || !rect.height) return null;
+    const fx = Math.floor(((clientX - rect.left) / rect.width) * 8);
+    const ry = Math.floor(((clientY - rect.top) / rect.height) * 8);
+    if (fx < 0 || fx > 7 || ry < 0 || ry > 7) return null;
+    const file = orientation === 'black' ? 7 - fx : fx;
+    const rank = orientation === 'black' ? ry : 7 - ry;
+    return `${FILES[file]}${rank + 1}`;
+  }
+
+  /** Normalised 8x8 viewBox point for a client point (clamped to the board). */
+  function pointFromClient(clientX, clientY, rect) {
+    if (!rect || !rect.width || !rect.height) return { x: 0, y: 0 };
+    const x = ((clientX - rect.left) / rect.width) * 8;
+    const y = ((clientY - rect.top) / rect.height) * 8;
+    return { x: Math.max(0, Math.min(8, x)), y: Math.max(0, Math.min(8, y)) };
+  }
+
+  /** Line endpoints in viewBox units from center a to center b, shortened at the head. */
+  function arrowLine(fromPoint, toPoint) {
+    const dx = toPoint.x - fromPoint.x;
+    const dy = toPoint.y - fromPoint.y;
+    const length = Math.hypot(dx, dy);
+    if (length < 0.05) return null;
+    const ux = dx / length;
+    const uy = dy / length;
+    const end = length - ARROW_CLEARANCE;
+    if (end <= 0.05) return null;
+    return {
+      x1: fromPoint.x,
+      y1: fromPoint.y,
+      x2: fromPoint.x + ux * end,
+      y2: fromPoint.y + uy * end
+    };
+  }
+
+  /** Annotation state, independent of the game. */
+  function createState() {
+    const arrows = new Map();
+    const squares = new Map();
+    let preview = null;
+    const keyOf = (from, to) => `${from}${to}`;
+    return {
+      arrows,
+      squares,
+      get preview() { return preview; },
+      setPreview(value) { preview = value; },
+      clearPreview() { preview = null; },
+      toggleSquare(square, color) {
+        if (!isSquare(square) || !COLORS[color]) return;
+        if (squares.get(square) === color) squares.delete(square);
+        else squares.set(square, color);
+      },
+      toggleArrow(from, to, color) {
+        if (!isSquare(from) || !isSquare(to) || from === to || !COLORS[color]) return false;
+        const key = keyOf(from, to);
+        if (arrows.has(key)) { arrows.delete(key); return false; }
+        arrows.set(key, { from, to, color });
+        return true;
+      },
+      clear() {
+        arrows.clear();
+        squares.clear();
+        preview = null;
+      },
+      isEmpty() {
+        return !arrows.size && !squares.size && !preview;
+      }
+    };
+  }
+
+  /** Mount the DOM layer on a board. Returns a small controller. */
+  function mount(options = {}) {
+    const wrap = options.wrap;
+    const squaresHost = options.squares;
+    const svg = options.svg;
+    const getOrientation = typeof options.getOrientation === 'function'
+      ? options.getOrientation : () => 'white';
+    if (!wrap || !squaresHost || !svg) {
+      return { state: createState(), clear() {}, render() {} };
+    }
+    const state = createState();
+    const NS = 'http://www.w3.org/2000/svg';
+    let drag = null;
+
+    function ensureDefs() {
+      const defs = document.createElementNS(NS, 'defs');
+      for (const name of Object.keys(COLORS)) {
+        const marker = document.createElementNS(NS, 'marker');
+        marker.setAttribute('id', `ann-${name}`);
+        marker.setAttribute('markerWidth', '4');
+        marker.setAttribute('markerHeight', '4');
+        marker.setAttribute('markerUnits', 'strokeWidth');
+        marker.setAttribute('viewBox', '0 0 4 4');
+        marker.setAttribute('refX', '2.05');
+        marker.setAttribute('refY', '2');
+        marker.setAttribute('orient', 'auto');
+        const path = document.createElementNS(NS, 'path');
+        path.setAttribute('d', 'M0,0 V4 L3,2 Z');
+        path.setAttribute('fill', COLORS[name].stroke);
+        path.setAttribute('fill-opacity', '.9');
+        marker.appendChild(path);
+        defs.appendChild(marker);
+      }
+      svg.appendChild(defs);
+    }
+
+    function addArrowLine(fromPoint, toPoint, colorName, previewStyle) {
+      const color = COLORS[colorName] || COLORS[DEFAULT_COLOR];
+      const geo = arrowLine(fromPoint, toPoint);
+      if (!geo) return;
+      const line = document.createElementNS(NS, 'line');
+      line.setAttribute('x1', String(geo.x1));
+      line.setAttribute('y1', String(geo.y1));
+      line.setAttribute('x2', String(geo.x2));
+      line.setAttribute('y2', String(geo.y2));
+      line.setAttribute('stroke', color.stroke);
+      line.setAttribute('stroke-width', previewStyle ? '0.12' : '0.14');
+      line.setAttribute('stroke-linecap', 'round');
+      line.setAttribute('stroke-opacity', previewStyle ? '.6' : '.82');
+      if (previewStyle) line.setAttribute('stroke-dasharray', '0.18 0.12');
+      const name = COLORS[colorName] ? colorName : DEFAULT_COLOR;
+      line.setAttribute('marker-end', `url(#ann-${name})`);
+      svg.appendChild(line);
+    }
+
+    function renderSquares() {
+      const cells = squaresHost.querySelectorAll('.sq[data-square]');
+      for (const cell of cells) {
+        const square = cell.dataset.square;
+        const colorName = state.squares.get(square);
+        const color = colorName && COLORS[colorName];
+        cell.classList.toggle('mark', Boolean(color));
+        if (color) cell.style.setProperty('--mark-color', color.fill);
+        else cell.style.removeProperty('--mark-color');
+      }
+    }
+
+    function renderArrows() {
+      svg.replaceChildren();
+      const orientation = getOrientation();
+      const hasContent = state.arrows.size || state.preview;
+      if (!hasContent) return;
+      ensureDefs();
+      for (const arrow of state.arrows.values()) {
+        addArrowLine(
+          squareCentre(arrow.from, orientation),
+          squareCentre(arrow.to, orientation),
+          arrow.color,
+          false
+        );
+      }
+      if (state.preview) {
+        const from = squareCentre(state.preview.from, orientation);
+        addArrowLine(from, state.preview.point, state.preview.color, true);
+      }
+    }
+
+    function render() {
+      renderSquares();
+      renderArrows();
+    }
+
+    function clear() {
+      if (state.isEmpty()) return;
+      state.clear();
+      render();
+    }
+
+    function modsOf(event) {
+      return {
+        ctrl: Boolean(event.ctrlKey),
+        alt: Boolean(event.altKey),
+        shift: Boolean(event.shiftKey)
+      };
+    }
+
+    function startDrag(square, event) {
+      if (!isSquare(square)) return;
+      const color = colorFor(modsOf(event));
+      drag = {
+        from: square,
+        color,
+        startX: event.clientX,
+        startY: event.clientY,
+        moved: false
+      };
+      event.preventDefault();
+      event.stopPropagation();
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onCancel);
+    }
+
+    function onMove(event) {
+      if (!drag) return;
+      const rect = wrap.getBoundingClientRect();
+      const dist = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
+      if (!drag.moved && dist < MIN_DRAG_PX) return;
+      drag.moved = true;
+      state.setPreview({
+        from: drag.from,
+        color: drag.color,
+        point: pointFromClient(event.clientX, event.clientY, rect)
+      });
+      render();
+    }
+
+    function finishDrag(event, cancelled) {
+      if (!drag) return;
+      const current = drag;
+      drag = null;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      state.clearPreview();
+      if (cancelled) { render(); return; }
+      const rect = wrap.getBoundingClientRect();
+      const to = squareAtPoint(event.clientX, event.clientY, rect, getOrientation());
+      const moved = Math.hypot(event.clientX - current.startX, event.clientY - current.startY)
+        >= MIN_DRAG_PX;
+      if (moved && to && to !== current.from) {
+        state.toggleArrow(current.from, to, current.color);
+      } else if (!moved || to === current.from) {
+        state.toggleSquare(current.from, current.color);
+      }
+      render();
+    }
+
+    function onUp(event) { finishDrag(event, false); }
+    function onCancel(event) { finishDrag(event, true); }
+
+    function onPointerDown(event) {
+      if (event.button === 2) {
+        const cell = event.target.closest && event.target.closest('.sq');
+        if (cell) startDrag(cell.dataset.square, event);
+        return;
+      }
+      if (event.button === 0) clear();
+    }
+
+    function onContextMenu(event) {
+      event.preventDefault();
+    }
+
+    // Capture phase: right-click annotations are handled before the board's
+    // move-selection listener; left clicks still bubble to the game.
+    squaresHost.addEventListener('pointerdown', onPointerDown, true);
+    wrap.addEventListener('contextmenu', onContextMenu);
+
+    return {
+      state,
+      render,
+      clear,
+      destroy() {
+        squaresHost.removeEventListener('pointerdown', onPointerDown, true);
+        wrap.removeEventListener('contextmenu', onContextMenu);
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onCancel);
+        svg.replaceChildren();
+      }
+    };
+  }
+
+  return {
+    COLORS,
+    DEFAULT_COLOR,
+    MIN_DRAG_PX,
+    colorFor,
+    squareCentre,
+    squareAtPoint,
+    pointFromClient,
+    arrowLine,
+    createState,
+    mount
+  };
+});

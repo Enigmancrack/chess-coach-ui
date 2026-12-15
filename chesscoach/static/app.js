@@ -88,6 +88,9 @@ const PRESETS = [
   [600, 0], [600, 5], [900, 10], [1800, 0]
 ];
 
+/** Right-click board annotation controller (annotations.js, DOM layer only). */
+let annotations = null;
+
 const S = {
   gid: null,
   st: null,
@@ -99,8 +102,6 @@ const S = {
   lastMove: null,
   drag: null,
   premove: null,
-  marks: { arrows: new Map(), squares: new Map() },
-  markDrag: null,
   pendingPromo: null,
   busy: false,
   sq: 0,
@@ -1810,136 +1811,6 @@ function renderPosition(fen, options = {}) {
   finish();
 }
 
-/* ── chess.com-style user marks (right-click arrows & square highlights) ── */
-
-function clearUserMarks() {
-  if (!S.marks.arrows.size && !S.marks.squares.size) return;
-  S.marks.arrows.clear();
-  S.marks.squares.clear();
-  renderHighlights();
-}
-
-function toggleMarkSquare(square, tone) {
-  const color = MOTION.MARK_COLORS[tone] && MOTION.MARK_COLORS[tone].square;
-  if (!color) return;
-  const existing = S.marks.squares.get(square);
-  if (existing === color) S.marks.squares.delete(square);
-  else S.marks.squares.set(square, color);
-  renderHighlights();
-}
-
-function setMarkArrow(from, to, tone) {
-  if (!from || !to || from === to) return;
-  if (!/^[a-h][1-8]$/.test(from) || !/^[a-h][1-8]$/.test(to)) return;
-  if (!MOTION.MARK_COLORS[tone]) return;
-  S.marks.arrows.set(`${from}${to}`, { from, to, tone });
-  renderHighlights();
-}
-
-function ensureMarkArrowDefs() {
-  const host = $('markArrows');
-  if (!host) return;
-  const existing = host.querySelector('defs');
-  if (existing) existing.remove();
-  const ns = 'http://www.w3.org/2000/svg';
-  const defs = document.createElementNS(ns, 'defs');
-  for (const tone of Object.keys(MOTION.MARK_COLORS)) {
-    const marker = document.createElementNS(ns, 'marker');
-    marker.setAttribute('id', `mark-${tone}`);
-    marker.setAttribute('markerWidth', '4');
-    marker.setAttribute('markerHeight', '4');
-    marker.setAttribute('markerUnits', 'strokeWidth');
-    marker.setAttribute('viewBox', '0 0 4 4');
-    marker.setAttribute('refX', '2.05');
-    marker.setAttribute('refY', '2');
-    marker.setAttribute('orient', 'auto');
-    const path = document.createElementNS(ns, 'path');
-    path.setAttribute('d', 'M0,0 V4 L3,2 Z');
-    path.setAttribute('fill', MOTION.MARK_COLORS[tone].arrow);
-    path.setAttribute('fill-opacity', '.85');
-    marker.appendChild(path);
-    defs.appendChild(marker);
-  }
-  host.appendChild(defs);
-}
-
-function drawUserMarks() {
-  const host = $('markArrows');
-  if (!host) return;
-  host.replaceChildren();
-  if (!S.marks.arrows.size) return;
-  ensureMarkArrowDefs();
-  const ns = 'http://www.w3.org/2000/svg';
-  for (const arrow of S.marks.arrows.values()) {
-    const from = squareToGrid(arrow.from);
-    const to = squareToGrid(arrow.to);
-    const geo = MOTION.arrowGeometry(from, to, { shorten: 0, clearance: 0.12 });
-    if (!geo) continue;
-    const tone = MOTION.MARK_COLORS[arrow.tone] ? arrow.tone : 'yellow';
-    const line = document.createElementNS(ns, 'line');
-    line.setAttribute('x1', String(geo.x1));
-    line.setAttribute('y1', String(geo.y1));
-    line.setAttribute('x2', String(geo.x2));
-    line.setAttribute('y2', String(geo.y2));
-    line.setAttribute('stroke', MOTION.MARK_COLORS[tone].arrow);
-    line.setAttribute('stroke-width', '0.14');
-    line.setAttribute('stroke-linecap', 'round');
-    line.setAttribute('stroke-opacity', '.8');
-    line.setAttribute('marker-end', `url(#mark-${tone})`);
-    host.appendChild(line);
-  }
-}
-
-function modsOf(event) {
-  return {
-    ctrl: Boolean(event.ctrlKey),
-    alt: Boolean(event.altKey),
-    shift: Boolean(event.shiftKey)
-  };
-}
-
-function startMarkDrag(square, event) {
-  event.preventDefault();
-  event.stopPropagation();
-  const drag = {
-    from: square,
-    x: event.clientX,
-    y: event.clientY,
-    mods: modsOf(event),
-    pointerId: event.pointerId
-  };
-  S.markDrag = drag;
-  const wrap = $('boardWrap');
-  if (wrap) wrap.classList.add('marking');
-
-  function cleanup() {
-    window.removeEventListener('pointerup', onUp);
-    window.removeEventListener('pointercancel', onCancel);
-    if (S.markDrag === drag) S.markDrag = null;
-    if (wrap) wrap.classList.remove('marking');
-  }
-
-  function onUp(ev) {
-    if (S.markDrag !== drag) return;
-    cleanup();
-    const rect = $('boardWrap').getBoundingClientRect();
-    const to = MOTION.squareFromPoint(ev.clientX, ev.clientY, rect, S.orientation);
-    const moved = Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) >= 4;
-    if (moved && to && to !== drag.from) {
-      setMarkArrow(drag.from, to, MOTION.markTone('arrow', drag.mods));
-    } else if (!moved || (to && to === drag.from)) {
-      toggleMarkSquare(drag.from, MOTION.markTone('square', drag.mods));
-    }
-  }
-
-  function onCancel() {
-    cleanup();
-  }
-
-  window.addEventListener('pointerup', onUp, { once: true });
-  window.addEventListener('pointercancel', onCancel, { once: true });
-}
-
 function renderHighlights() {
   const last = S.lastMove;
   const selected = S.selected;
@@ -1982,13 +1853,9 @@ function renderHighlights() {
     cell.classList.toggle('origin', Boolean(S.drag && S.drag.moved
       && square === S.drag.square));
     cell.classList.toggle('cursor', square === S.cursor);
-    const markColor = S.marks.squares.get(square);
-    cell.classList.toggle('mark', Boolean(markColor));
-    if (markColor) cell.style.setProperty('--mark-color', markColor);
-    else cell.style.removeProperty('--mark-color');
     cell.setAttribute('aria-label', squareAriaLabel(square));
   }
-  drawUserMarks();
+  if (annotations) annotations.render();
   placeCursor();
 }
 
@@ -2001,6 +1868,9 @@ function applyState(st) {
   }
   const prev = S.st;
   const sameGame = prev && prev.gid === st.gid;
+  const movePlayed = Boolean(sameGame && prev && Array.isArray(prev.moves)
+    && Array.isArray(st.moves) && st.moves.length > prev.moves.length);
+  if (movePlayed && annotations) annotations.clear();
   const fenChanged = !sameGame || !prev || prev.fen !== st.fen;
   const forceRender = Boolean(S.forceRender);
   S.forceRender = false;
@@ -3513,10 +3383,7 @@ function resetGameView() {
   S.lastMove = null;
   S.premove = null;
   S.drag = null;
-  S.marks.arrows.clear();
-  S.marks.squares.clear();
-  S.markDrag = null;
-  $('boardWrap').classList.remove('marking');
+  if (annotations) annotations.clear();
   $('markArrows').replaceChildren();
   S.playedUci.clear();
   cancelTweens();
@@ -3748,15 +3615,10 @@ function rerenderBoard() {
 
 function wire() {
   $('squares').addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
     const cell = event.target.closest('.sq');
-    if (event.button === 2) {
-      if (cell) startMarkDrag(cell.dataset.square, event);
-      return;
-    }
-    if (event.button === 0) clearUserMarks();
     if (cell) onSquareDown(cell.dataset.square, event);
   });
-  $('boardWrap').addEventListener('contextmenu', (event) => event.preventDefault());
   $('boardWrap').addEventListener('keydown', onBoardKey);
   $('modeSwitch').addEventListener('click', (event) => {
     const button = event.target.closest('.mode-btn');
@@ -4101,6 +3963,14 @@ async function bootRoute() {
 async function init() {
   loadPrefs();
   buildSquares();
+  if (window.ChessAnnotations) {
+    annotations = window.ChessAnnotations.mount({
+      wrap: $('boardWrap'),
+      squares: $('squares'),
+      svg: $('markArrows'),
+      getOrientation: () => S.orientation
+    });
+  }
   wire();
   renderPosition(START_FEN, { instant: true });
   S.boardMap = fenToMap(START_FEN);

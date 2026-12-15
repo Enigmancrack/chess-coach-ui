@@ -85,7 +85,7 @@ je vystavený do internetu — bez silného `COACH_TOKEN` a firewallu to neděle
 
 - `curl -I https://<host>:<port>/` → TLS bez chyby a `200`.
 - DevTools → Application → Service Workers: `sw.js` je aktivní a cache je
-  `coach-1.4.1` (+ `coach-tts-v1`).
-- `GET /api/health` → `{"ok": true, "version": "1.4.1", "auth_required": true}`.
+  `coach-1.5.0` (+ `coach-tts-v1`).
+- `GET /api/health` → `{"ok": true, "version": "1.5.0", "auth_required": true}`.
 - PWA install prompt se objeví jen na HTTPS (nebo `localhost`); na iOS použij
   Sdílet → Přidat na plochu.

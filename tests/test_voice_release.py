@@ -1,4 +1,4 @@
-"""Release checks for the 1.3.0 voice/service-worker changes (stdlib/pytest only)."""
+"""Release checks for the 1.4.0 voice/service-worker changes (stdlib/pytest only)."""
 
 from pathlib import Path
 
@@ -12,12 +12,12 @@ def _sw_text():
 
 
 def test_version_bumped():
-    assert chesscoach.__version__ == "1.3.0"
+    assert chesscoach.__version__ == "1.4.0"
 
 
 def test_sw_shell_precaches_tts_manifest():
     text = _sw_text()
-    assert "VERSION = 'coach-1.3.0'" in text
+    assert "VERSION = 'coach-1.4.0'" in text
     assert "./tts/manifest.json" in text
 
 

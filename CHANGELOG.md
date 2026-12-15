@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.4.0 — 2026-12-15
+
+Chess.com-style right-click board marks.
+
+- **Right-click arrows.** Right-click and drag on the board to draw an arrow
+  from the pressed square to the release square; the tip lands on the release
+  square. Default is yellow, Ctrl+right is red, Alt+right is blue and
+  Shift+right is green. Both directions can coexist and marks stack.
+- **Right-click square highlights.** Right-click a single square (no drag) to
+  toggle a translucent highlight: red by default, Ctrl+right yellow, Alt+right
+  blue, Shift+right green. The mark tints the square while legal-move dots and
+  check rings stay visible; clicking the same tone again removes it.
+- **Left-click clears all marks.** A primary-button click anywhere on the board
+  clears every user arrow and square highlight (chess.com behaviour). The
+  browser context menu is suppressed over the board; right-click never selects
+  or premoves a piece.
+- **Separate SVG layer.** `#markArrows` (`.user-arrows`, z-index 5) draws user
+  arrows above the untouched `#arrows` review layer, so marks remain visible
+  during review navigation and never interfere with best/played arrows.
+- **Pure palette helper.** `MOTION.MARK_COLORS` (yellow/red/blue/green arrow
+  and square colours) and `MOTION.markTone(kind, mods)` encode the chess.com
+  defaults and modifier priority (Ctrl, then Alt, then Shift). No `innerHTML`;
+  marks use DOM/SVG nodes and transform-only animation.
+- **Tests and version.** New `tests/test_board_marks.py` static wiring checks
+  and `tests/motion.test.js` colour/tone assertions; version `1.4.0`,
+  service-worker cache `coach-1.4.0`; 379 pytest tests.
+
 ## 1.3.0 — 2026-12-15
 
 Voice polish (P2) plus spaced repetition, a progress dashboard and

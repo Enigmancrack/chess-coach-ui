@@ -321,6 +321,27 @@
     return { slides, stays, added, removed };
   }
 
+  /** Right-click mark palette: arrow stroke and translucent square fill. */
+  const MARK_COLORS = Object.freeze({
+    yellow: Object.freeze({ arrow: '#d9a400', square: 'rgba(255, 204, 0, .58)' }),
+    red: Object.freeze({ arrow: '#a52a2a', square: 'rgba(190, 38, 38, .58)' }),
+    blue: Object.freeze({ arrow: '#1b4fc4', square: 'rgba(30, 79, 196, .55)' }),
+    green: Object.freeze({ arrow: '#15781B', square: 'rgba(21, 120, 27, .55)' })
+  });
+
+  /**
+   * Tone for a right-click mark. Chess.com defaults differ by kind: arrows are
+   * yellow and squares red, while Ctrl/Alt/Shift map to red/yellow/blue/green.
+   * Modifier priority: ctrl, then alt, then shift.
+   */
+  function markTone(kind, mods = {}) {
+    const square = kind === 'square';
+    if (mods.ctrl) return square ? 'yellow' : 'red';
+    if (mods.alt) return 'blue';
+    if (mods.shift) return 'green';
+    return square ? 'red' : 'yellow';
+  }
+
   /**
    * Arrow line endpoints in viewBox units (the SVG uses viewBox 0 0 8 8).
    * `shorten` is in squares and used when two arrows share a destination.
@@ -766,6 +787,7 @@
     SPEECH_MODES,
     AVATAR_MOUTH,
     VERDICT_INTENT,
+    MARK_COLORS,
     clamp,
     easeInOutCubic,
     animationMs,
@@ -778,6 +800,7 @@
     dragCentre,
     gridDistance,
     diffPosition,
+    markTone,
     arrowGeometry,
     soundForMove,
     soundFallback,

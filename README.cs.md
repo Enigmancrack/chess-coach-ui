@@ -2,7 +2,7 @@
 
 [English](README.md) · **Čeština** · [Deutsch](README.de.md) · [Español](README.es.md)
 
-> Kanonická dokumentace pro 1.3.0 je [README.md](README.md); tento překlad popisuje základní instalaci a ovládání.
+> Kanonická dokumentace pro 1.4.0 je [README.md](README.md); tento překlad popisuje základní instalaci a ovládání.
 
 Lokální šachovnice, trenér a poherní review ve stylu chess.com nad
 Stockfishem. Vše běží na `127.0.0.1`: žádný účet, žádný cloud, žádný síťový
@@ -25,6 +25,7 @@ bez přehrávání přes engine.
 | Procvičení z hrubky | každý řádek nejhoršího momentu v review má tlačítko **Procvičit / Practice**: `POST /api/puzzles/practice` s `{gid, ply}` postaví kartu pro jeden tah ze uložené partie přes `puzzle_from_ply(record, ply, engine=ENGINE)`, sloučí ji bez ztráty stávajícího pokroku a otevře v **Moje puzzle** |
 | ELO presety | 800 / 1000 / 1200 / 1500 / 1800 / 2100 nebo vypnuto; `UCI_Elo` od 1320, pod tím Skill Level 0–4; adaptivní režim posune rating po partii (výhra +60, remíza +30, prohra −40, rozsah 800–2100) |
 | Deska a ovládání | drag & drop i klik–klik, braní kliknutím na soupeřovu figuru, přepnutí výběru, výběr Q/R/B/N při proměně, snap-back se zatřesením při nelegálním položení, druhé kliknutí zruší výběr, drag ghost a kroužek původu, touch drag s long-press 120 ms, `Esc` zruší výběr i premove; nelegální UCI se nikdy neodešle |
+| Pravé tlačítko (poznámky) | označení desky ve stylu chess.com: tažením pravým tlačítkem šipka (výchozí žlutá, Ctrl červená, Alt modrá, Shift zelená), kliknutí pravým tlačítkem na pole zvýrazní pole (výchozí červeně, Ctrl žlutě, Alt modře, Shift zeleně), levý klik kdekoliv na desce všechna označení smaže, nabídka prohlížeče se na desce neotvírá, poznámky zůstávají vidět i v review vedle šipek review |
 | Klávesnice a přístupnost | šipky pohybují kurzorem po desce, `Enter`/`Space` vybírá a potvrzuje cíl, takže celou partii jde odehrát bez myši; `role="grid"` s `aria-label` u každého pole, `aria-live` hlášení, focus ring, skip link a respektovaný `prefers-reduced-motion` |
 | Stav desky | tečky legálních tahů, kroužky braní, žlutě poslední tah obou stran, červený král v šachu, animace tahu 200 ms, během partie se deska nepřekresluje celá |
 | Témata | 9 desek, 8 sad figur, 2 zvuková témata (`default`, `beat`), zvuky pro tah, braní, rošádu, šach, proměnu, start/konec, deset sekund a ilegální tah |
@@ -63,7 +64,7 @@ COACH_STOCKFISH=/cesta/stockfish .venv/bin/python -m chesscoach.server
 Kontroly:
 
 ```bash
-.venv/bin/python -m pytest -q           # 373 testů, fake engine
+.venv/bin/python -m pytest -q           # 379 testů, fake engine
 node --check chesscoach/static/app.js
 node --check chesscoach/static/motion.js
 node --check chesscoach/static/sw.js
@@ -100,7 +101,7 @@ ručně opsaných řetězců a `manifest.json` přepisuje atomicky.
 Service worker (`chesscoach/static/sw.js`) přednačte `./tts/manifest.json` a
 odpovědi pod `/tts/` (manifest i MP3) ukládá do samostatné cache `coach-tts-v1`
 (cache-first, fallback na síť), takže hlas funguje i offline; `/api/*` se nikdy
-nezachytává ani neukládá do cache. Cache shellu je `coach-1.3.0`. Anglické UI
+nezachytává ani neukládá do cache. Cache shellu je `coach-1.4.0`. Anglické UI
 český hlasový balík nepřehrává: `app.js` hlas i bublinu potlačí a při změně
 jazyka okamžitě zastaví běžící klip. Anglické klipy v 1.3.0 neexistují.
 

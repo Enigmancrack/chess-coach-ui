@@ -2,7 +2,7 @@
 
 [English](README.md) · [Čeština](README.cs.md) · **Deutsch** · [Español](README.es.md)
 
-> Die kanonische Dokumentation für 1.3.0 ist [README.md](README.md); diese Übersetzung beschreibt Installation und Bedienung.
+> Die kanonische Dokumentation für 1.4.0 ist [README.md](README.md); diese Übersetzung beschreibt Installation und Bedienung.
 >
 > Seit 1.2.2 cached der Service Worker die TTS-Clips (`tts/`, nie `/api/*`) für den Offline-PWA-Betrieb; die englische UI unterdrückt das tschechische Sprachpaket (Stimme und Sprechblase), bis ein englischer Clip-Pack erscheint.
 

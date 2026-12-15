@@ -547,6 +547,41 @@ test('manifestMatchesLang rejects only two differing non-empty languages', () =>
   assert.equal(M.manifestMatchesLang('', ''), true);
 });
 
+/* ── 1.4.0: right-click board marks ─────────────────────────────────────── */
+
+test('markTone gives arrows yellow by default and colours for modifiers', () => {
+  assert.equal(M.markTone('arrow'), 'yellow');
+  assert.equal(M.markTone('arrow', {}), 'yellow');
+  assert.equal(M.markTone('arrow', { ctrl: true }), 'red');
+  assert.equal(M.markTone('arrow', { alt: true }), 'blue');
+  assert.equal(M.markTone('arrow', { shift: true }), 'green');
+  // modifier priority: ctrl, then alt, then shift
+  assert.equal(M.markTone('arrow', { ctrl: true, alt: true, shift: true }), 'red');
+  assert.equal(M.markTone('arrow', { alt: true, shift: true }), 'blue');
+});
+
+test('markTone gives squares red by default and colours for modifiers', () => {
+  assert.equal(M.markTone('square'), 'red');
+  assert.equal(M.markTone('square', {}), 'red');
+  assert.equal(M.markTone('square', { ctrl: true }), 'yellow');
+  assert.equal(M.markTone('square', { alt: true }), 'blue');
+  assert.equal(M.markTone('square', { shift: true }), 'green');
+  assert.equal(M.markTone('square', { ctrl: true, alt: true, shift: true }), 'yellow');
+});
+
+test('MARK_COLORS ships all four tones with arrow and square values', () => {
+  for (const tone of ['yellow', 'red', 'blue', 'green']) {
+    assert.ok(M.MARK_COLORS[tone], `${tone} missing`);
+    assert.ok(/^#[0-9a-fA-F]{6}$/.test(M.MARK_COLORS[tone].arrow), `${tone} arrow`);
+    assert.ok(M.MARK_COLORS[tone].square.startsWith('rgba('), `${tone} square`);
+  }
+  assert.equal(Object.keys(M.MARK_COLORS).length, 4);
+  assert.equal(M.MARK_COLORS.yellow.arrow, '#d9a400');
+  assert.equal(M.MARK_COLORS.red.arrow, '#a52a2a');
+  assert.equal(M.MARK_COLORS.blue.arrow, '#1b4fc4');
+  assert.equal(M.MARK_COLORS.green.arrow, '#15781B');
+});
+
 console.log(`motion: ${passed}/${total} ok`);
 if (process.exitCode) {
   console.error('motion tests failed');

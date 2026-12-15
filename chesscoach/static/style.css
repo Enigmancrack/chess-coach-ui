@@ -227,6 +227,7 @@ main {
   background: radial-gradient(ellipse at center,
     rgb(255 0 0 / 1) 0%, rgb(231 0 0 / 1) 25%, rgb(169 0 0 / 0) 89%);
 }
+.sq.mark::after { background: var(--mark-color); }
 
 /* ── pieces (painted layers; interaction lives on the squares) ────────── */
 .pieces { position: absolute; inset: 0; pointer-events: none; }
@@ -250,6 +251,7 @@ main {
 .piece.ghost { z-index: 1; opacity: .3; }
 
 .arrows { position: absolute; inset: 0; pointer-events: none; z-index: 4; opacity: .6; }
+.user-arrows { opacity: 1; z-index: 5; }
 
 .thinking {
   position: absolute;

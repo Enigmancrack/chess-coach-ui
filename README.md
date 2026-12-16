@@ -1,4 +1,4 @@
-# chess-coach-ui
+# KNIGHTMARE
 
 **English** · [Čeština](README.cs.md) · [Deutsch](README.de.md) · [Español](README.es.md)
 
@@ -9,13 +9,13 @@ no network request at runtime. Boards, pieces and sounds are vendored under
 same code also imports games recorded by the Python bot and reviews them from
 the bot's own evaluations, without replaying them through an engine.
 
-Version **1.7.1** — a talking coach avatar (Viktor) with a comic bubble that
+Version **1.8.0** — a talking coach avatar (Viktor) with a comic bubble that
 shows exactly what he says, a configurable speech cadence, a step-by-step
 lesson wizard, a puzzle deck built from your own games and unsolved lessons,
 spaced repetition on a 1/3/7/21-day ladder for puzzles and lesson tasks, a
 progress dashboard and practice straight from a blunder in the review, plus
 three selectable avatars, real ELO presets with adaptive play, and keyboard and
-screen-reader support throughout. 1.7.1 adds chess.com-style right-click board
+screen-reader support throughout. 1.8.0 adds chess.com-style right-click board
 annotations in a standalone module: arrows (live preview while dragging) and
 square highlights, red by default with Shift green, Ctrl blue and Alt yellow,
 cleared by a left-click or a played move.
@@ -57,7 +57,7 @@ Requires Python 3.11+ and a Stockfish binary (`stockfish` on `PATH`, or
 ### pipx (recommended for daily use)
 
 ```bash
-pipx install git+https://github.com/Enigmancrack/chess-coach-ui.git
+pipx install git+https://github.com/Enigmancrack/knightmare.git
 chess-bot coach                 # http://localhost:8770
 chess-coach                     # same server, shorter name
 ```
@@ -65,7 +65,7 @@ chess-coach                     # same server, shorter name
 ### Clone + venv
 
 ```bash
-git clone https://github.com/Enigmancrack/chess-coach-ui.git
+git clone https://github.com/Enigmancrack/knightmare.git
 cd chess-coach-ui
 python3 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
@@ -78,7 +78,7 @@ python3 -m venv .venv
 Open `http://127.0.0.1:8770`, check `GET /api/health`:
 
 ```json
-{"ok": true, "version": "1.7.1", "stockfish": "stockfish", "engine_present": true, "auth_required": false}
+{"ok": true, "version": "1.8.0", "stockfish": "stockfish", "engine_present": true, "auth_required": false}
 ```
 
 ### Phone on the same Wi-Fi
@@ -103,10 +103,10 @@ The `android/` directory builds an installable APK that contains Python 3.12,
 same server on `127.0.0.1:8770` and shows it in a WebView — no PC, no Termux and
 no network at runtime.
 
-- Download: GitHub **Releases** (`chess-coach-1.7.1-arm64.apk`), built by the
+- Download: GitHub **Releases** (`knightmare-1.8.0-arm64.apk`), built by the
   `Android APK` workflow on every `v*` tag.
 - Build locally: JDK 17/21, Android SDK 35 and Gradle 8.9, then
-  `./android/build-apk.sh` → `dist/chess-coach-<version>-arm64.apk`.
+  `./android/build-apk.sh` → `dist/knightmare-<version>-arm64.apk`.
 - Requirements: Android 7.0+ (minSdk 24), `arm64-v8a`. Details and limitations
   are in [`android/README.md`](android/README.md).
 

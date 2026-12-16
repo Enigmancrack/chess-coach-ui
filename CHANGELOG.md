@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.8.0 — 2026-12-16
+
+- **Rebrand: KNIGHTMARE.** App title, PWA manifest (`name`/`short_name`),
+  Android launcher label, in-app brand logo, README and GitHub repository
+  renamed to **knightmare** (the Python package/CLI install names stay
+  `chesscoach`/`chess-coach-ui` for compatibility).
+- **New app icon** generated from the CC BY-SA 2.5 black-knight photo
+  “Chess piece - Black knight.JPG” by MichaelMaggs (Wikimedia Commons):
+  cut-out duotone knight over a blood-moon disc with embers and a gold frame.
+  Outputs: PWA `icon-192.png` / `icon-512.png`, `docs/knightmare-icon.png`,
+  Android legacy mipmaps (mdpi→xxxhdpi), 512px fallback drawable and adaptive
+  icon foreground (`mipmap-anydpi-v26/ic_launcher.xml` + background color).
+  Attribution and CC BY-SA 2.5 notice in `NOTICE-assets.md`; favicon/brand
+  logo in the web UI now use the new icon.
+- Android `versionName 1.8.0`, `versionCode 6`; APK output renamed to
+  `dist/knightmare-1.8.0-arm64.apk`; CI workflow artifact updated.
+- Version bump 1.8.0 (`chesscoach.__version__`, SW `coach-1.8.0`), docs and
+  test pins updated.
+
 ## 1.7.1 — 2026-12-15
 
 - **Annotation drag can no longer get stuck.** Pointer capture plus a

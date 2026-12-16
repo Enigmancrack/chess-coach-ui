@@ -1,5 +1,5 @@
-/* Chess Coach service worker: offline app shell, never caches game state. */
-const VERSION = 'coach-1.7.1';
+/* KNIGHTMARE service worker: offline app shell, never caches game state. */
+const VERSION = 'coach-1.8.0';
 const TTS_CACHE = 'coach-tts-v1';
 const SHELL = [
   './',

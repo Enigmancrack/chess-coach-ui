@@ -7,7 +7,7 @@ mobile shell and a documented security model.
 ## Install
 
 ```bash
-pipx install git+https://github.com/Enigmancrack/chess-coach-ui.git
+pipx install git+https://github.com/Enigmancrack/knightmare.git
 chess-coach
 ```
 

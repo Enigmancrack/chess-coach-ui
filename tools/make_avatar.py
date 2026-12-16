@@ -55,7 +55,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = ROOT / "chesscoach" / "static" / "avatars"
 CACHE_DIR = Path.home() / ".cache" / "chess-coach-ui" / "avatars"
 
-USER_AGENT = "chess-coach-ui-avatar-builder/1.2 (+https://github.com/Enigmancrack/chess-coach-ui)"
+USER_AGENT = "chess-coach-ui-avatar-builder/1.2 (+https://github.com/Enigmancrack/knightmare)"
 
 #: Photos the owner supplied for 1.2.0.  Only the fourth is used; the list stays here so
 #: the provenance of the crop is auditable.

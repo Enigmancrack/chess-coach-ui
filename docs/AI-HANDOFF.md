@@ -181,13 +181,13 @@ python3 tests/e2e_api.py             # real server + real Stockfish, both colour
   and 403 cases); `tests/test_progress_ui.py` pins the progress button/panel,
   `loadProgress`/`renderProgress`, due badges, `practiceFromReview`,
   `.worst-practice`/`.progress-row` styles and the `coach-1.3.0` SW version;
-  `tests/test_voice_release.py` pins the 1.7.1 release and TTS asset tests pin
+  `tests/test_voice_release.py` pins the 1.8.0 release and TTS asset tests pin
   the 22.05 kHz / 24 kbps contract (90 % of clips at ≥ 24 kbps). Since 1.7.0
   `tests/test_board_marks.py` pins the standalone `annotations.js` wiring
   (`ChessAnnotations.mount`, single `COLORS` config, toggle/live preview/clear,
   `#markArrows` pointer-events:none layer, square-coordinate flip math,
   left-click/move clear, `contextmenu` suppression) and `tests/annotations.test.js`
-  covers the pure state/geometry helpers; since 1.7.1
+  covers the pure state/geometry helpers; since 1.8.0
   `tests/annotations.dom.test.js` drives `mount()` against a minimal fake DOM
   (square/arrow toggles, dashed live preview, L/knight bent paths, flipped
   orientation mirroring, left-click clear, lost-pointerup cancel, contextmenu

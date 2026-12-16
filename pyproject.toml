@@ -38,7 +38,7 @@ chess-coach = "chesscoach.server:main"
 chess-coach-cli = "chesscoach.coach:main"
 
 [project.urls]
-Homepage = "https://github.com/Enigmancrack/chess-coach-ui"
+Homepage = "https://github.com/Enigmancrack/knightmare"
 
 [tool.setuptools.dynamic]
 version = { attr = "chesscoach.__version__" }

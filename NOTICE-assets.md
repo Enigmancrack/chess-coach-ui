@@ -16,3 +16,13 @@ assets under a licence you can comply with.
 
 The application does not require those exact files to run; it requires a board
 theme, piece set and sound theme in the expected layout.
+
+## App icon
+
+`static/icons/icon-192.png`, `static/icons/icon-512.png`, `docs/knightmare-icon.png`
+and the Android launcher mipmaps/adaptive foreground are derived from
+**“Chess piece - Black knight.JPG”** by **MichaelMaggs**, Wikimedia Commons,
+licensed **CC BY-SA 2.5** (https://creativecommons.org/licenses/by-sa/2.5/).
+The knight was cut out and combined with generated artwork (blood-moon disc,
+embers, gold frame, duotone grading). The icon files are distributed under the
+same **CC BY-SA 2.5** licence with attribution.

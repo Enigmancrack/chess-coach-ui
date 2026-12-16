@@ -1,7 +1,7 @@
 {
-  "name": "Chess Coach",
-  "short_name": "Chess Coach",
-  "description": "Local chess board, live coach and post-game review backed by Stockfish.",
+  "name": "KNIGHTMARE",
+  "short_name": "KNIGHTMARE",
+  "description": "KNIGHTMARE — local chess board, live coach and post-game review backed by Stockfish.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

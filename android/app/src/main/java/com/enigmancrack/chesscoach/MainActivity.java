@@ -96,7 +96,7 @@ public class MainActivity extends Activity {
         String message = error.getClass().getSimpleName() + ": " + error.getMessage();
         String html = "<html><body style='background:#1f1d1b;color:#e8e2d8;"
                 + "font-family:sans-serif;padding:24px'>"
-                + "<h2>Chess Coach could not start</h2><pre>"
+                + "<h2>KNIGHTMARE could not start</h2><pre>"
                 + android.text.TextUtils.htmlEncode(message)
                 + "</pre></body></html>";
         runOnUiThread(() -> web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null));

@@ -7,6 +7,7 @@ engine process would only fight for CPU.
 
 from __future__ import annotations
 
+import contextlib
 import inspect
 import os
 import threading
@@ -201,9 +202,23 @@ class StockfishEngine:
             return result.move
 
     def close(self) -> None:
-        with self._lock:
-            if self._engine is not None:
-                try:
-                    self._engine.quit()
-                finally:
-                    self._engine = None
+        """Shut the engine down cleanly; never raise or hang on Ctrl+C.
+
+        If a request thread holds the lock (analysis in flight), close the
+        transport directly so the child process dies with the server.
+        """
+        if not self._lock.acquire(timeout=1.0):
+            engine, self._engine = self._engine, None
+            if engine is not None:
+                with contextlib.suppress(Exception):
+                    engine.close()
+            return
+        try:
+            engine, self._engine = self._engine, None
+            if engine is not None:
+                with contextlib.suppress(Exception):
+                    engine.quit()
+                with contextlib.suppress(Exception):
+                    engine.close()
+        finally:
+            self._lock.release()

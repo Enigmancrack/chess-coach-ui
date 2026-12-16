@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import errno
 import ipaddress
 import json
 import os
@@ -26,6 +27,7 @@ from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from urllib import request as urllib_request
 from urllib.parse import parse_qs, urlparse
 
 import chess
@@ -1150,6 +1152,24 @@ class Handler(SimpleHTTPRequestHandler):
 ANNOUNCED_HOST = ""
 
 
+def _existing_coach_version(host: str, port: int) -> str | None:
+    """Version of an already-running coach on that port, or None."""
+    probe_host = "127.0.0.1" if host in {"0.0.0.0", "::", ""} else host
+    if ":" in probe_host:
+        probe_host = f"[{probe_host}]"
+    url = f"http://{probe_host}:{port}/api/health"
+    try:
+        with urllib_request.urlopen(url, timeout=0.8) as response:  # noqa: S310 (loopback probe)
+            if response.status != 200:
+                return None
+            data = json.loads(response.read(4096).decode("utf-8"))
+            if isinstance(data, dict) and data.get("ok") and data.get("version"):
+                return str(data["version"])
+    except Exception:
+        return None
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     global ENGINE, STOCKFISH, TOKEN, ANNOUNCED_HOST
     parser = argparse.ArgumentParser(description=i18n.t("server.description"))
@@ -1181,7 +1201,39 @@ def main(argv: list[str] | None = None) -> int:
     local_only = is_loopback_host(args.host)
     if not local_only and not TOKEN:
         TOKEN = secrets.token_urlsafe(18)
-    server = ThreadingHTTPServer((args.host, args.port), Handler)
+    try:
+        server = ThreadingHTTPServer((args.host, args.port), Handler)
+    except OSError as exc:
+        if exc.errno == errno.EADDRINUSE:
+            version = _existing_coach_version(args.host, args.port)
+            if version:
+                url_host = "localhost" if local_only else lan_address(args.host)
+                print(
+                    i18n.t(
+                        "server.already_running",
+                        current_lang(),
+                        url=f"http://{url_host}:{args.port}",
+                        version=version,
+                    ),
+                    file=sys.stderr,
+                    flush=True,
+                )
+            else:
+                print(
+                    i18n.t("server.port_busy", current_lang(), port=args.port),
+                    file=sys.stderr,
+                    flush=True,
+                )
+            with contextlib.suppress(Exception):
+                ENGINE.close()
+            return 1
+        with contextlib.suppress(Exception):
+            ENGINE.close()
+        raise
+    except KeyboardInterrupt:
+        with contextlib.suppress(Exception):
+            ENGINE.close()
+        return 0
     server.daemon_threads = True
     host, port = server.server_address[:2]
     display_host = str(host) if not local_only else "127.0.0.1"
@@ -1209,9 +1261,13 @@ def main(argv: list[str] | None = None) -> int:
             signal.signal(sig, _shutdown)
     try:
         server.serve_forever(poll_interval=0.5)
+    except KeyboardInterrupt:
+        pass
     finally:
-        server.server_close()
-        ENGINE.close()
+        with contextlib.suppress(Exception):
+            server.server_close()
+        with contextlib.suppress(Exception):
+            ENGINE.close()
     return 0
 
 

@@ -73,8 +73,8 @@ jobs:
       - name: Upload the APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: knightmare-1.8.0-arm64
-          path: dist/knightmare-1.8.0-arm64.apk
+          name: knightmare-1.8.1-arm64
+          path: dist/knightmare-1.8.1-arm64.apk
           if-no-files-found: error
           retention-days: 30
 

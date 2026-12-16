@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.8.1 — 2026-12-16
+
+PC release / lifecycle polish:
+
+- **Friendly port-in-use error.** `chess-bot coach` no longer crashes with an
+  `OSError: [Errno 98] Address already in use` traceback. If the port is held
+  by an existing KNIGHTMARE instance, it probes `/api/health` and prints the
+  running URL + version (`server.already_running`); otherwise it prints a
+  localized `server.port_busy` hint with `--port`. Exit code 1, no traceback in
+  both `cs` and `en`.
+- **Clean Ctrl+C / SIGTERM shutdown.** The server catches `KeyboardInterrupt`
+  during startup and serve loop, closes the HTTP server, and `StockfishEngine.close()`
+  never raises or hangs: a failed `quit()` falls back to closing the engine
+  transport, releases the `_engine` reference, and a busy request thread cannot
+  block shutdown (1 s lock timeout). Background threads are daemonized, so the
+  process exits immediately and the port is freed.
+- New `tests/test_lifecycle.py` (port busy message, existing-coach detection,
+  engine close fallback, real subprocess SIGINT exit 0 + port release).
+- **Icon v2** designed with the NVIDIA Nemotron 3.5 Super VL 120B vision model:
+  clean full knight silhouette (no cropped head/streaks), obsidian-metal duotone
+  with neon crimson rim light and a subtle cyan accent, full-bleed dark
+  crimson-glow background, no competing frame; adaptive foreground fits the
+  66 % safe zone. Regenerated PWA icons, Android mipmaps, adaptive foreground
+  and `docs/knightmare-icon.png`.
+- Version bump 1.8.1.
+
 ## 1.8.0 — 2026-12-16
 
 - **Rebrand: KNIGHTMARE.** App title, PWA manifest (`name`/`short_name`),

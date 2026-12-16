@@ -162,6 +162,8 @@ class ServerText(TypedDict):
     start: str
     description: str
     open_browser: str
+    already_running: str
+    port_busy: str
 
 
 class PgnText(TypedDict):
@@ -1099,10 +1101,12 @@ STRINGS["cs"] = cast(
             "puzzle_none_due": "Žádné puzzle k opakování.",
         },
         "server": {
-            "start": "chess-coach-ui na http://{host}:{port}  (engine {engine})",
+            "start": "KNIGHTMARE na http://{host}:{port}  (engine {engine})",
             "description": "Lokální šachový kouč",
             "open_browser": "Otevři v prohlížeči: {url}",
             "token": "token: {token}",
+            "already_running": "KNIGHTMARE už běží na {url} (verze {version}) — otevři ho v prohlížeči, nebo nejdřív ukonči běžící instanci.",
+            "port_busy": "Port {port} je obsazený jinou službou. Spusť `chess-bot coach --port <jiný_port>`.",
         },
         "pgn": {"bot_name": "Stockfish lvl {level}"},
         "common": {"opponent": "soupeř"},
@@ -1434,10 +1438,12 @@ STRINGS["en"] = cast(
             "puzzle_none_due": "No puzzles due right now.",
         },
         "server": {
-            "start": "chess-coach-ui on http://{host}:{port}  (engine {engine})",
+            "start": "KNIGHTMARE on http://{host}:{port}  (engine {engine})",
             "description": "Local chess coach",
             "open_browser": "Open in your browser: {url}",
             "token": "token: {token}",
+            "already_running": "KNIGHTMARE is already running at {url} (version {version}) — open it in your browser, or stop the running instance first.",
+            "port_busy": "Port {port} is already in use by another service. Try `chess-bot coach --port <other_port>`.",
         },
         "pgn": {"bot_name": "Stockfish lvl {level}"},
         "common": {"opponent": "opponent"},

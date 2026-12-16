@@ -1,5 +1,5 @@
 /* KNIGHTMARE service worker: offline app shell, never caches game state. */
-const VERSION = 'coach-1.8.0';
+const VERSION = 'coach-1.8.1';
 const TTS_CACHE = 'coach-tts-v1';
 const SHELL = [
   './',
